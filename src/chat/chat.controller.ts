@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, HttpCode, Post, UseFilters, UseGuards } from '@nestjs/common';
 import type { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -6,6 +6,7 @@ import { RequireScopes } from '../auth/scopes.decorator';
 import { ScopesGuard } from '../auth/scopes.guard';
 import { ChatService } from './chat.service';
 import { ChatRequestDto } from './dto/chat-request.dto';
+import { UpstreamErrorFilter } from './upstream-error.filter';
 
 /**
  * Controllers are thin: HTTP in → call a service → HTTP out.
@@ -15,6 +16,7 @@ import { ChatRequestDto } from './dto/chat-request.dto';
  */
 @Controller('chat')
 @UseGuards(JwtAuthGuard, ScopesGuard)
+@UseFilters(UpstreamErrorFilter) // LLM failures → 504 / 429 / 502
 export class ChatController {
   constructor(private readonly chatService: ChatService) {}
 
