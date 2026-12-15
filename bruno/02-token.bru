@@ -1,0 +1,28 @@
+meta {
+  name: 02 Token (password grant)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/auth/token
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: password
+  username: alice
+  password: alice123
+}
+
+script:post-response {
+  // Save the tokens so the next requests can use {{access_token}} / {{refresh_token}}
+  bru.setEnvVar("access_token", res.body.access_token);
+  bru.setEnvVar("refresh_token", res.body.refresh_token);
+}
+
+assert {
+  res.status: eq 200
+  res.body.token_type: eq Bearer
+}
