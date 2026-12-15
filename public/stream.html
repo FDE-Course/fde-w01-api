@@ -13,6 +13,7 @@ async function login() {  // OAuth2 password grant, form-encoded — same as the
   token = data.access_token; $('who').textContent = res.ok ? `✔ ${$('user').value}: ${data.scope}` : `✘ ${data.error}`;
 }
 async function send() {
+  ctrl?.abort();  // a second Send cancels the previous stream (else both write into <pre>)
   const out = $('out'); ctrl = new AbortController(); out.textContent = '';  // Stop → abort() → server logs "client disconnected"
   const res = await fetch('/chat/stream', { method: 'POST', signal: ctrl.signal,
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
