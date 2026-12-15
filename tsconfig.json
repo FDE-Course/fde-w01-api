@@ -1,0 +1,25 @@
+{
+  // Nest relies on decorators + emitted type metadata for dependency injection:
+  // `constructor(private users: UsersRepository)` works because TypeScript writes
+  // the parameter types into the compiled JS (emitDecoratorMetadata) and Nest's
+  // container reads them at runtime to know what to inject.
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "strict": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "sourceMap": true,
+    "outDir": "./dist",
+    "rootDir": ".",
+    "incremental": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  "include": ["src", "test", "vitest.config.ts"]
+}

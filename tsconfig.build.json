@@ -1,0 +1,10 @@
+{
+  // The build only compiles the app itself; tests are run by Vitest directly.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "tsBuildInfoFile": "./dist/.tsbuildinfo"
+  },
+  "include": ["src"]
+}

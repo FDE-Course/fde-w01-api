@@ -1,0 +1,4 @@
+# Runs before every `git commit`. lint-staged only touches the files you staged,
+# then a full typecheck makes sure we never commit code that does not compile.
+pnpm exec lint-staged
+pnpm typecheck

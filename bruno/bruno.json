@@ -1,0 +1,6 @@
+{
+  "version": "1",
+  "name": "fde-w01-api",
+  "type": "collection",
+  "ignore": ["node_modules", ".git"]
+}
