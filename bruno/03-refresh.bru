@@ -1,0 +1,29 @@
+meta {
+  name: 03 Refresh (rotation)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/auth/token
+  body: formUrlEncoded
+  auth: none
+}
+
+body:form-urlencoded {
+  grant_type: refresh_token
+  refresh_token: {{refresh_token}}
+}
+
+script:post-response {
+  // Rotation: the old refresh token is now USED. Store the new pair.
+  // Run this request twice without re-saving to see reuse detection → 401.
+  if (res.status === 200) {
+    bru.setEnvVar("access_token", res.body.access_token);
+    bru.setEnvVar("refresh_token", res.body.refresh_token);
+  }
+}
+
+assert {
+  res.status: eq 200
+}

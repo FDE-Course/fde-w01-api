@@ -38,8 +38,13 @@ export class AuthController {
       );
     }
 
+    // `req` is narrowed by the discriminant: inside each case TypeScript knows
+    // exactly which fields exist (username vs refresh_token).
     const req = parsed.data;
-    const pair = await this.auth.passwordGrant(req.username, req.password, req.scope);
+    const pair =
+      req.grant_type === 'password'
+        ? await this.auth.passwordGrant(req.username, req.password, req.scope)
+        : await this.auth.refreshGrant(req.refresh_token);
 
     // Exact RFC 6749 §5.1 response shape (snake_case on purpose).
     return {

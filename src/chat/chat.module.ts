@@ -1,9 +1,15 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module';
+import { ChatController } from './chat.controller';
+import { ChatService } from './chat.service';
 
 /**
- * Chat feature module — empty at the start of class.
- * We will add: ChatService (talks to the injected LlmProvider) and
- * ChatController (POST /chat and POST /chat/stream).
+ * Chat feature module. Imports AuthModule to use its exported guards.
+ * LLM_PROVIDER needs no import — LlmModule is @Global().
  */
-@Module({})
+@Module({
+  imports: [AuthModule],
+  controllers: [ChatController],
+  providers: [ChatService],
+})
 export class ChatModule {}

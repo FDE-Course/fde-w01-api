@@ -1,0 +1,27 @@
+meta {
+  name: 04 Chat
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/chat
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{access_token}}
+}
+
+body:json {
+  {
+    "messages": [{ "role": "user", "content": "Explain JWT refresh rotation in one sentence." }],
+    "temperature": 0.7,
+    "maxTokens": 256
+  }
+}
+
+assert {
+  res.status: eq 200
+}

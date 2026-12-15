@@ -14,7 +14,15 @@ export const PasswordGrantSchema = z.object({
   scope: z.string().optional(), // e.g. "chat:read chat:write" (space-separated)
 });
 
-export const TokenRequestSchema = z.discriminatedUnion('grant_type', [PasswordGrantSchema]);
+export const RefreshGrantSchema = z.object({
+  grant_type: z.literal('refresh_token'),
+  refresh_token: z.string().min(1),
+});
+
+export const TokenRequestSchema = z.discriminatedUnion('grant_type', [
+  PasswordGrantSchema,
+  RefreshGrantSchema,
+]);
 
 export type TokenRequest = z.infer<typeof TokenRequestSchema>;
 

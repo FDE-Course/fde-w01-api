@@ -39,4 +39,15 @@ export class AuthService {
 
     return this.tokens.issueTokenPair(user.id, requested.join(' '));
   }
+
+  /** grant_type=refresh_token: trade a refresh token for a NEW pair (rotation). */
+  async refreshGrant(refreshToken: string): Promise<TokenPair> {
+    try {
+      return await this.tokens.rotateRefreshToken(refreshToken);
+    } catch {
+      // Expired, forged, reused, revoked... all map to the same OAuth2 error.
+      // Don't tell the caller WHICH check failed — that helps attackers.
+      throw new OAuthError(401, 'invalid_grant', 'Invalid or expired refresh token');
+    }
+  }
 }
