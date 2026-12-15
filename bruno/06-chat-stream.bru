@@ -1,0 +1,30 @@
+meta {
+  name: 06 Chat stream (SSE)
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/chat/stream
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{access_token}}
+}
+
+headers {
+  Accept: text/event-stream
+}
+
+body:json {
+  {
+    "messages": [{ "role": "user", "content": "Count from one to twenty in words." }]
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.headers["content-type"]: contains text/event-stream
+}

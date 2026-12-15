@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ulid } from 'ulid';
-import { LLM_PROVIDER, type LlmProvider } from '../llm/llm-provider.interface';
+import { LLM_PROVIDER, type LlmProvider, type StreamChunk } from '../llm/llm-provider.interface';
 import type { ChatRequestDto } from './dto/chat-request.dto';
 
 /**
@@ -29,5 +29,20 @@ export class ChatService {
       usage: result.usage,
       latencyMs: Date.now() - started, // always measure LLM latency
     };
+  }
+
+  /**
+   * Streaming variant. Returns metadata for the `start` event plus the
+   * provider's async iterable. HTTP/SSE details stay in the controller.
+   */
+  stream(dto: ChatRequestDto, signal: AbortSignal) {
+    const meta = { id: `chat_${ulid()}`, provider: this.llm.name, model: this.llm.model };
+    const chunks: AsyncIterable<StreamChunk> = this.llm.stream({
+      messages: dto.messages,
+      temperature: dto.temperature,
+      maxTokens: dto.maxTokens,
+      signal, // abort => provider cancels the upstream HTTP request
+    });
+    return { meta, chunks };
   }
 }

@@ -1,0 +1,23 @@
+<!doctype html><title>SSE chat</title><!-- EventSource can't POST or send headers → fetch + ReadableStream -->
+<input id="token" placeholder="access token" size="50"> <input id="prompt" value="Tell me about SSE" size="40">
+<button onclick="send()">Send</button> <button onclick="ctrl?.abort()">Stop</button><pre id="out"></pre>
+<script>
+let ctrl;
+async function send() {
+  ctrl = new AbortController(); out.textContent = '';  // Stop → abort() → server logs "client disconnected"
+  const res = await fetch('/chat/stream', { method: 'POST', signal: ctrl.signal,
+    headers: { Authorization: 'Bearer ' + token.value, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages: [{ role: 'user', content: prompt.value }] }) });
+  const reader = res.body.getReader(), decoder = new TextDecoder(); let buf = '';
+  while (true) {
+    const { value, done } = await reader.read(); if (done) break;
+    buf += decoder.decode(value, { stream: true });        // bytes → text (chunks may split UTF-8)
+    const events = buf.split('\n\n'); buf = events.pop();  // keep the incomplete tail for next read
+    for (const e of events) {
+      const type = e.match(/^event: (.*)$/m)?.[1], data = e.match(/^data: (.*)$/m)?.[1];
+      if (type === 'token') out.textContent += JSON.parse(data).text;
+      if (type === 'done' || type === 'error') out.textContent += '\n\n[' + type + '] ' + data;
+    }
+  }
+}
+</script>
