@@ -5,6 +5,7 @@ import { ChatModule } from './chat/chat.module';
 import { validateEnv } from './config/env.schema';
 import { HealthController } from './health/health.controller';
 import { LlmModule } from './llm/llm.module';
+import { PitfallsController } from './pitfalls/pitfalls.controller';
 
 /**
  * The ROOT module — Nest builds the dependency graph starting here.
@@ -22,6 +23,12 @@ import { LlmModule } from './llm/llm.module';
     AuthModule,
     ChatModule,
   ],
-  controllers: [HealthController],
+  // The pitfalls demo endpoints burn CPU on purpose — never expose them in
+  // production. (ConfigModule.forRoot above has already loaded .env into
+  // process.env by the time this array is evaluated.)
+  controllers: [
+    HealthController,
+    ...(process.env.NODE_ENV === 'production' ? [] : [PitfallsController]),
+  ],
 })
 export class AppModule {}
