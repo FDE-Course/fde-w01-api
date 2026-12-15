@@ -1,13 +1,22 @@
 <!doctype html><title>SSE chat</title><!-- EventSource can't POST or send headers → fetch + ReadableStream -->
-<input id="token" placeholder="access token" size="50"> <input id="prompt" value="Tell me about SSE" size="40">
-<button onclick="send()">Send</button> <button onclick="ctrl?.abort()">Stop</button><pre id="out"></pre>
+<input id="user" value="alice" size="8"> <input id="pass" type="password" value="alice123" size="10">
+<button onclick="login()">Login</button> <span id="who">not logged in</span><br>
+<input id="prompt" value="Tell me about SSE" size="40"> <button onclick="send()">Send</button>
+<button onclick="ctrl?.abort()">Stop</button><pre id="out"></pre>
 <script>
-let ctrl;
+let ctrl, token;  // access token lives in memory only (not localStorage: any XSS could read that)
+async function login() {  // OAuth2 password grant, form-encoded — same as the curl cookbook
+  const res = await fetch('/auth/token', { method: 'POST',
+    body: new URLSearchParams({ grant_type: 'password', username: user.value, password: pass.value }) });
+  const data = await res.json();
+  token = data.access_token; who.textContent = res.ok ? `✔ ${user.value}: ${data.scope}` : `✘ ${data.error}`;
+}
 async function send() {
   ctrl = new AbortController(); out.textContent = '';  // Stop → abort() → server logs "client disconnected"
   const res = await fetch('/chat/stream', { method: 'POST', signal: ctrl.signal,
-    headers: { Authorization: 'Bearer ' + token.value, 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ messages: [{ role: 'user', content: prompt.value }] }) });
+  if (!res.ok) return (out.textContent = res.status + ' ' + (await res.text()));  // 401 / 403 (try viewer!)
   const reader = res.body.getReader(), decoder = new TextDecoder(); let buf = '';
   while (true) {
     const { value, done } = await reader.read(); if (done) break;
