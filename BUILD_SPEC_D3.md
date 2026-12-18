@@ -23,19 +23,31 @@ The class LLM is **Gemini** through its OpenAI-compatible endpoint (`LLM_PROVIDE
 
 | Concern | Choice | Notes |
 | --- | --- | --- |
-| Database | PostgreSQL 17 (`postgres:17-alpine`) | |
+| Database | PostgreSQL 17 — **local** install **or** [Neon](https://neon.com/) (serverless Postgres) | Same code path for both; only the env URLs differ (see section 3) |
 | DB client | **Prisma ORM** (current stable) as the typed client | Prisma CLI is a **devDependency only**. If the installed Prisma major requires a driver adapter (Prisma 7+), use `@prisma/adapter-pg`. Follow the installed version's docs. |
 | Migrations | **Plain `.sql` files** in `db/migrations/`, applied by our own runner **at API startup** | Do **not** run `prisma migrate` at runtime. `schema.prisma` is kept in sync with `prisma db pull` + `prisma generate` (script `db:pull`). |
 | IDs | **ULID** strings (`ulid` package), stored as `char(26)` | Sortable by time, safe in URLs |
-| Cache / rate limit | **Redis 8** (`redis:8-alpine`), client **ioredis** | |
-| Local infra | `docker-compose.yml` with Postgres and Redis, named volumes, healthchecks | API runs on the host with `pnpm dev` |
+| Cache / rate limit | **Redis** — **local** install **or** [Upstash](https://upstash.com/) (serverless Redis), client **ioredis** for both | Upstash is used over its Redis protocol (`rediss://`), not the REST SDK, so the code is identical |
+| Infra | Local services or hosted free tiers — **no Docker** | API runs on the host with `pnpm dev`; any mix works (e.g. Neon + local Redis) |
 | Structured output schemas | **Zod 4** — use `z.toJSONSchema()` | If the installed `nestjs-zod` requires Zod 3, use `zod-to-json-schema` instead and note it in the README |
 
 ## 2. Environment additions (`.env.example`)
 
 ```dotenv
+# --- Postgres: pick ONE block ---
+# Local
 DATABASE_URL=postgresql://fde:fde@localhost:5432/fde
+# Neon: pooled URL for the app, direct (non-pooled) URL for the migrator
+# DATABASE_URL=postgresql://<user>:<pw>@<ep>-pooler.<region>.aws.neon.tech/fde?sslmode=require
+# DATABASE_URL_DIRECT=postgresql://<user>:<pw>@<ep>.<region>.aws.neon.tech/fde?sslmode=require
+
+# --- Redis: pick ONE ---
 REDIS_URL=redis://localhost:6379
+# REDIS_URL=rediss://default:<token>@<name>.upstash.io:6379
+
+# Tests: must point at different data than dev (boot refuses otherwise)
+DATABASE_URL_TEST=postgresql://fde:fde@localhost:5432/fde_test   # or a Neon "test" branch
+REDIS_URL_TEST=redis://localhost:6379/15                         # or a second Upstash database
 
 # Rate limit (token bucket per user)
 RATE_LIMIT_CAPACITY=20            # burst size
@@ -52,24 +64,43 @@ IDEMPOTENCY_TTL_SEC=86400
 
 Extend the Zod env schema; the app must still refuse to boot on bad values. Set the class defaults to `LLM_PROVIDER=gemini` in `.env.example` (keep `mock` working when no key is set — boot must fail with a clear message if `gemini` is chosen without a key).
 
-## 3. Docker Compose
+## 3. Postgres and Redis (local or hosted, no Docker)
 
-```yaml
-services:
-  postgres:
-    image: postgres:17-alpine
-    environment: { POSTGRES_USER: fde, POSTGRES_PASSWORD: fde, POSTGRES_DB: fde }
-    ports: ["5432:5432"]
-    volumes: [pgdata:/var/lib/postgresql/data]
-    healthcheck: { test: ["CMD-SHELL", "pg_isready -U fde"], interval: 5s, retries: 10 }
-  redis:
-    image: redis:8-alpine
-    ports: ["6379:6379"]
-    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 10 }
-volumes: { pgdata: {} }
+Students choose per service. Document both options in the README.
+
+### 3.1 Local (macOS shown; Linux uses the distro packages)
+
+```bash
+brew install postgresql@17 redis
+brew services start postgresql@17
+brew services start redis
+
+createuser -s fde 2>/dev/null; psql -d postgres -c "ALTER USER fde WITH PASSWORD 'fde';"
+createdb -O fde fde
+createdb -O fde fde_test
 ```
 
-Add scripts: `infra:up` (`docker compose up -d --wait`), `infra:down`, `db:migrate` (runs the runner standalone), `db:seed`, `db:reset` (drop schema, migrate, seed — refuse when `NODE_ENV=production`), `db:pull` (`prisma db pull && prisma generate`).
+### 3.2 Neon (Postgres)
+
+1. Create a free project, Postgres 17, database `fde`.
+2. Copy **both** connection strings: the **pooled** one (host contains `-pooler`) → `DATABASE_URL`, the **direct** one → `DATABASE_URL_DIRECT`. Both need `sslmode=require`.
+3. Create a branch named `test` and put its URL in `DATABASE_URL_TEST`.
+
+Rules for the code:
+- The **migrator** connects with `DATABASE_URL_DIRECT ?? DATABASE_URL`. Comment: *"Session advisory locks don't survive a transaction-mode pooler (PgBouncer); migrations need a direct connection."*
+- Prisma and the request path use `DATABASE_URL` (pooled is fine).
+- Neon computes scale to zero: first connection after idle can take a second or two. Set connect timeout ≥ 10 s and note it in the README.
+
+### 3.3 Upstash (Redis)
+
+1. Create a free Redis database; copy the `rediss://` URL (TLS) → `REDIS_URL`.
+2. Upstash has a single logical DB (no `/15` index), so create a **second** database for `REDIS_URL_TEST`, or use local Redis for tests.
+3. ioredis must accept `rediss://` (TLS) URLs; set `maxRetriesPerRequest` and a connect timeout so a bad URL fails fast. Lua scripts (`EVAL`/`EVALSHA`) used by the token bucket work on Upstash — keep each script's keys in the `KEYS` array.
+4. Free tier has a daily command limit — README note: run the e2e suite against local Redis if you hit it.
+
+### 3.4 Scripts
+
+Add scripts: `infra:check` (`tsx scripts/infra-check.ts` — connects with `pg` and `ioredis` using the same env URLs, so it works for local, Neon and Upstash without needing `psql`/`redis-cli`; prints which backend each is, e.g. `postgres: neon (pooled) ✓`, and fails with a clear message pointing at the README section), `db:migrate` (runs the runner standalone), `db:seed`, `db:reset` (drop schema, migrate, seed — refuse when `NODE_ENV=production`), `db:pull` (`prisma db pull && prisma generate`).
 
 ## 4. Database
 
@@ -256,7 +287,7 @@ If a provider rejects a method (400 unsupported parameter), return `422 { "error
 
 ## 10. Tests (must pass at the final tag)
 
-Use Testcontainers (`@testcontainers/postgresql`, `@testcontainers/redis`) **or** the compose services when `CI_USE_COMPOSE=1` — pick Testcontainers by default.
+Run against whatever `DATABASE_URL_TEST` and `REDIS_URL_TEST` point to — local, a Neon `test` branch, or a second Upstash database (no Testcontainers, no Docker). Global setup drops and recreates the `public` schema in the test database, runs the migrator, and `FLUSHDB`s the test Redis index; refuse to run if the test URLs equal the dev URLs. Run e2e files serially (`--runInBand` / single fork) so they don't race on shared state.
 
 - Migrator: applies once, second run applies nothing, edited checksum refuses to boot, two concurrent runs → one applies (advisory lock).
 - Rate limit: 20 requests pass, 21st → 429 with `Retry-After`; after waiting, allowed again (use small capacity via env in tests).
@@ -273,7 +304,7 @@ After each phase: `pnpm lint && pnpm typecheck && pnpm test`, conventional commi
 
 | Phase | Tag | Contents |
 | --- | --- | --- |
-| 1 | `w01d3-start` | Docker Compose, env additions, empty `DbModule`/`RedisModule` that connect and log, README "Day 3 setup". **Class starting point.** |
+| 1 | `w01d3-start` | Infra setup docs (local / Neon / Upstash) + `infra:check`, env additions, empty `DbModule`/`RedisModule` that connect and log, README "Day 3 setup". **Class starting point.** |
 | 2 | `w01d3-db` | Migrator with advisory lock, `0001_init.sql`, Prisma client, users in Postgres + seed, conversations API (non-stream), `llm_calls` logging |
 | 3 | `w01d3-redis` | Refresh store in Redis, token-bucket guard, response cache, idempotency interceptor |
 | 4 | `w01d3-llm-client` | Resilient wrapper (timeout, retries, jitter, Retry-After), pricing + cost, conversation streaming with partial save, `/admin/usage` |
@@ -284,7 +315,7 @@ Create branch `lab-d3-start` from `w01d3-llm-client` with `/extract` stubbed: ro
 
 ## 12. README additions
 
-1. Day 3 setup: `pnpm infra:up && pnpm db:reset && pnpm dev`
+1. Day 3 setup: choose local or Neon for Postgres and local or Upstash for Redis (section 3), fill `.env`, then `pnpm infra:check && pnpm db:reset && pnpm dev`
 2. Data model diagram (Mermaid ER diagram)
 3. Redis keys table (key pattern, type, TTL, purpose)
 4. How retries, cache and idempotency interact (one short paragraph each)
@@ -299,10 +330,11 @@ Create branch `lab-d3-start` from `w01d3-llm-client` with `/extract` stubbed: ro
 
 ## 13. Acceptance checklist (verify every item before finishing)
 
-- [ ] `pnpm infra:up && pnpm db:reset && pnpm dev` works from a clean clone
+- [ ] `pnpm infra:check && pnpm db:reset && pnpm dev` works from a clean clone with **local** Postgres + Redis, and with **Neon + Upstash**
+- [ ] Against Neon, migrations run over the direct URL and the advisory lock still serialises two starting processes
 - [ ] Starting two API processes at once applies migrations exactly once
 - [ ] Bruno Day 2 requests and 07–12 pass; 25 rapid `/chat` calls produce 429s with `Retry-After`
-- [ ] Killing Redis (`docker compose stop redis`) makes rate-limited routes fail with `503 { "error": "dependency_unavailable" }` — decide and document fail-closed behaviour in a comment
+- [ ] Making Redis unreachable (`brew services stop redis` locally, or pointing `REDIS_URL` at a closed port for Upstash) makes rate-limited routes fail with `503 { "error": "dependency_unavailable" }` — decide and document fail-closed behaviour in a comment
 - [ ] `pnpm eval:extract` runs against the mock provider offline and produces `evals/report.md`
 - [ ] Every tag builds on its own; `lab-d3-start` exists
 - [ ] No secrets committed; `config/pricing.json` contains only public list prices or placeholders
