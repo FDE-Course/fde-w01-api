@@ -1,0 +1,33 @@
+meta {
+  name: 11 Rate limit (run 25x)
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{baseUrl}}/chat
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{access_token}}
+}
+
+body:json {
+  {
+    "messages": [{ "role": "user", "content": "ping" }],
+    "maxTokens": 16
+  }
+}
+
+docs {
+  Open the Collection Runner, select only this request, set 25 iterations and run.
+  The first ~20 return 200 (watch `RateLimit-Remaining` count down); then 429
+  `{ "error": "rate_limited" }` with a `Retry-After` header. Wait that many
+  seconds and one more request succeeds (token bucket refill).
+}
+
+assert {
+  res.headers["ratelimit-limit"]: isDefined
+}

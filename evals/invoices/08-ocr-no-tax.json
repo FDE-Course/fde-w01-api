@@ -1,0 +1,26 @@
+{
+  "invoiceNumber": "00451",
+  "vendorName": "Green Valley Organic Farms",
+  "invoiceDate": "2026-08-29",
+  "currency": "INR",
+  "lineItems": [
+    {
+      "description": "Organic tomatoes (kg)",
+      "quantity": 50,
+      "unitPrice": 42.0
+    },
+    {
+      "description": "Spinach bunch",
+      "quantity": 80,
+      "unitPrice": 15.0
+    },
+    {
+      "description": "Free-range eggs (tray of 30)",
+      "quantity": 6,
+      "unitPrice": 210.0
+    }
+  ],
+  "subtotal": 4560.0,
+  "tax": 0.0,
+  "total": 4560.0
+}

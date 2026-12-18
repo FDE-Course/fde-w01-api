@@ -1,0 +1,9 @@
+ACME ROBOTICS INC — INVOICE ACME-77812
+Date: June 30, 2026
+Ship to: Example Labs, Austin TX
+Servo motor SG-90   x50   @ USD 3.20
+Controller board v2   x5   @ USD 24.90
+Shipping & handling   x1   @ USD 18.00
+Subtotal USD 302.50
+Tax USD 0.00 (resale certificate on file)
+Total USD 302.50

@@ -1,0 +1,26 @@
+{
+  "invoiceNumber": "EXP-2026-118",
+  "vendorName": "Harbor Freight Forwarders Ltd",
+  "invoiceDate": "2026-11-25",
+  "currency": "USD",
+  "lineItems": [
+    {
+      "description": "Ocean freight Mumbai-Rotterdam (20 ft container)",
+      "quantity": 1,
+      "unitPrice": 1850.0
+    },
+    {
+      "description": "Port handling",
+      "quantity": 1,
+      "unitPrice": 240.0
+    },
+    {
+      "description": "Documentation fee",
+      "quantity": 1,
+      "unitPrice": 60.0
+    }
+  ],
+  "subtotal": 2150.0,
+  "tax": 0.0,
+  "total": 2150.0
+}

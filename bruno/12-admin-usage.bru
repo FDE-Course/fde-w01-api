@@ -1,0 +1,32 @@
+meta {
+  name: 12 Admin usage (last 24 h)
+  type: http
+  seq: 12
+}
+
+get {
+  url: {{baseUrl}}/admin/usage
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{admin_token}}
+}
+
+script:pre-request {
+  // Log in as `admin` (the only user with the admin scope) for this request.
+  const axios = require("axios");
+  const login = await axios.post(
+    bru.getEnvVar("baseUrl") + "/auth/token",
+    "grant_type=password&username=admin&password=admin123",
+    { headers: { "Content-Type": "application/x-www-form-urlencoded" } }
+  );
+  bru.setVar("admin_token", login.data.access_token);
+}
+
+assert {
+  res.status: eq 200
+  res.body.byUser: isArray
+  res.body.byModel: isArray
+}

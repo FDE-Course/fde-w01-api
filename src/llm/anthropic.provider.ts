@@ -3,6 +3,8 @@ import type {
   ChatMessage,
   ChatParams,
   ChatResult,
+  ExtractParams,
+  ExtractResult,
   LlmProvider,
   StreamChunk,
 } from './llm-provider.interface';
@@ -29,7 +31,8 @@ export class AnthropicProvider implements LlmProvider {
 
   constructor(opts: AnthropicOptions) {
     this.model = opts.model;
-    this.client = new Anthropic({ apiKey: opts.apiKey, timeout: opts.timeoutMs, maxRetries: 2 });
+    // maxRetries: 0 — retries happen in ResilientLlmProvider, where they are counted and logged.
+    this.client = new Anthropic({ apiKey: opts.apiKey, timeout: opts.timeoutMs, maxRetries: 0 });
   }
 
   async chat(params: ChatParams): Promise<ChatResult> {
@@ -60,6 +63,39 @@ export class AnthropicProvider implements LlmProvider {
       yield {
         type: 'done',
         usage: { inputTokens: final.usage.input_tokens, outputTokens: final.usage.output_tokens },
+      };
+    } catch (err) {
+      throw toUpstreamError(err, this.name, Anthropic);
+    }
+  }
+
+  /**
+   * Anthropic has ONE structured-output mechanism here: tool use. So all three
+   * lab methods (json_mode, json_schema, tool_call) map to the same request —
+   * a forced `save_<schema>` tool whose `input_schema` is our JSON Schema.
+   * Expect identical reliability numbers per method for this provider.
+   */
+  async extract(params: ExtractParams): Promise<ExtractResult> {
+    const name = `save_${params.schema.name}`;
+    try {
+      const msg = await this.client.messages.create(
+        {
+          ...this.body({ messages: params.messages, temperature: 0, maxTokens: params.maxTokens }),
+          tools: [
+            {
+              name,
+              description: params.schema.description,
+              input_schema: params.schema.jsonSchema as Anthropic.Tool.InputSchema,
+            },
+          ],
+          tool_choice: { type: 'tool', name },
+        },
+        { signal: params.signal },
+      );
+      const toolUse = msg.content.find((b) => b.type === 'tool_use');
+      return {
+        raw: toolUse ? JSON.stringify(toolUse.input) : '',
+        usage: { inputTokens: msg.usage.input_tokens, outputTokens: msg.usage.output_tokens },
       };
     } catch (err) {
       throw toUpstreamError(err, this.name, Anthropic);

@@ -1,0 +1,26 @@
+{
+  "invoiceNumber": "RB-118",
+  "vendorName": "Riverbank Auto Works",
+  "invoiceDate": "2026-07-04",
+  "currency": "INR",
+  "lineItems": [
+    {
+      "description": "Engine oil 5W-30 (4 L)",
+      "quantity": 1,
+      "unitPrice": 3200.0
+    },
+    {
+      "description": "Oil filter",
+      "quantity": 1,
+      "unitPrice": 450.0
+    },
+    {
+      "description": "Labour - periodic service",
+      "quantity": 1,
+      "unitPrice": 1200.0
+    }
+  ],
+  "subtotal": 4850.0,
+  "tax": 873.0,
+  "total": 5723.0
+}

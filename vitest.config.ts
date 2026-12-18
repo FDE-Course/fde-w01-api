@@ -10,6 +10,7 @@ export default defineConfig({
     globals: false,
     include: ['test/**/*.spec.ts'],
     setupFiles: ['test/setup-env.ts'],
+    globalSetup: ['test/global-setup.ts'], // fresh test DB: migrate + seed once per run
     // e2e tests boot a whole Nest app each; run files one at a time for clean logs.
     fileParallelism: false,
     passWithNoTests: true, // early tags have no tests yet

@@ -1,0 +1,37 @@
+meta {
+  name: 10 Extract invoice (idempotent)
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/extract
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{access_token}}
+}
+
+headers {
+  Idempotency-Key: {{idempotency_key}}
+}
+
+body:json {
+  {
+    "method": "json_schema",
+    "text": "Invoice GL-1093 from Greenleaf Stationers, dated 4 Nov 2026.\n3 x Notebook @ INR 120.00; 1 x Pen set @ INR 260.00\nSubtotal 620.00, GST 18% 111.60, Total INR 731.60"
+  }
+}
+
+docs {
+  Send twice: the second response carries `Idempotent-Replayed: true` and costs
+  nothing (no LLM call). Change `idempotency_key` in the environment to start over.
+  Try `method`: json_mode | json_schema | tool_call.
+}
+
+assert {
+  res.status: eq 200
+  res.body.valid: eq true
+}

@@ -1,0 +1,26 @@
+{
+  "invoiceNumber": "ACME-77812",
+  "vendorName": "Acme Robotics Inc",
+  "invoiceDate": "2026-06-30",
+  "currency": "USD",
+  "lineItems": [
+    {
+      "description": "Servo motor SG-90",
+      "quantity": 50,
+      "unitPrice": 3.2
+    },
+    {
+      "description": "Controller board v2",
+      "quantity": 5,
+      "unitPrice": 24.9
+    },
+    {
+      "description": "Shipping & handling",
+      "quantity": 1,
+      "unitPrice": 18.0
+    }
+  ],
+  "subtotal": 302.5,
+  "tax": 0.0,
+  "total": 302.5
+}

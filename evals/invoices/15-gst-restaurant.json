@@ -1,0 +1,21 @@
+{
+  "invoiceNumber": "DL-RST-2026-311",
+  "vendorName": "Dilli Darbar Restaurant",
+  "invoiceDate": "2026-11-14",
+  "currency": "INR",
+  "lineItems": [
+    {
+      "description": "Team lunch buffet (per person)",
+      "quantity": 18,
+      "unitPrice": 650.0
+    },
+    {
+      "description": "Soft drinks",
+      "quantity": 18,
+      "unitPrice": 60.0
+    }
+  ],
+  "subtotal": 12780.0,
+  "tax": 639.0,
+  "total": 13419.0
+}

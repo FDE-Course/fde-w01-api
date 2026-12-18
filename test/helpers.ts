@@ -1,17 +1,26 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { Redis } from 'ioredis';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
+import { createPrisma } from '../src/db/prisma.service';
+import { TEST_DATABASE_URL, TEST_REDIS_URL } from './test-urls';
+
+type Override = { token: unknown; value: unknown };
 
 /**
  * Boots the REAL AppModule (same pipes/parsers as main.ts) on an in-memory
- * HTTP server. `init()` runs lifecycle hooks, so users get seeded.
- * Pass `override` to swap a provider — e.g. a spy-able LLM provider.
+ * HTTP server. `init()` runs lifecycle hooks: DB + Redis connect, migrations run.
+ * (Users are seeded once per test run by test/global-setup.ts.)
+ * Pass overrides to swap providers — e.g. a spy-able LLM provider.
  */
-export async function createTestApp(override?: { token: unknown; value: unknown }) {
+export async function createTestApp(overrides?: Override | Override[]) {
+  await resetRedis(); // fresh rate-limit buckets, cache and idempotency keys per test file
   let builder = Test.createTestingModule({ imports: [AppModule] });
-  if (override) builder = builder.overrideProvider(override.token).useValue(override.value);
+  for (const o of [overrides ?? []].flat()) {
+    builder = builder.overrideProvider(o.token).useValue(o.value);
+  }
   const moduleRef = await builder.compile();
 
   const app = moduleRef.createNestApplication({ logger: false });
@@ -28,3 +37,20 @@ export async function login(app: INestApplication, username: string, password: s
     .send({ grant_type: 'password', username, password });
   return res.body as { access_token: string; refresh_token: string; scope: string };
 }
+
+/** A Prisma client on the test database, for asserting on rows (e.g. llm_calls). */
+export function testPrisma() {
+  return createPrisma(TEST_DATABASE_URL);
+}
+
+/** Empties the test Redis DB (15). */
+export async function resetRedis() {
+  const redis = new Redis(TEST_REDIS_URL);
+  await redis.flushdb();
+  redis.disconnect();
+}
+
+export const chatBody = (content = 'Hello', extra: Record<string, unknown> = {}) => ({
+  messages: [{ role: 'user', content }],
+  ...extra,
+});

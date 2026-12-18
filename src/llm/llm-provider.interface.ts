@@ -28,13 +28,37 @@ export interface ChatParams {
 export interface ChatResult {
   content: string;
   usage: { inputTokens: number; outputTokens: number };
+  attempts?: number; // filled in by ResilientLlmProvider (1 = no retry needed)
 }
 
 // A stream is a sequence of `token` chunks followed by exactly one `done`.
 // A discriminated union (`type` field) lets TypeScript narrow each case in a switch.
 export type StreamChunk =
   | { type: 'token'; text: string }
-  | { type: 'done'; usage: { inputTokens: number; outputTokens: number } };
+  | { type: 'done'; usage: { inputTokens: number; outputTokens: number }; attempts?: number };
+
+/**
+ * STRUCTURED OUTPUT: three ways to ask a model for JSON (the Day 3 lab).
+ *   json_mode   — "answer with valid JSON"; the schema is only described in the prompt
+ *   json_schema — the API constrains the output to our JSON Schema
+ *   tool_call   — the model "calls a function" whose parameters ARE our schema
+ */
+export type ExtractMethod = 'json_mode' | 'json_schema' | 'tool_call';
+export const EXTRACT_METHODS = ['json_mode', 'json_schema', 'tool_call'] as const;
+
+export interface ExtractParams {
+  messages: ChatMessage[];
+  method: ExtractMethod;
+  schema: { name: string; description: string; jsonSchema: Record<string, unknown> };
+  maxTokens: number;
+  signal?: AbortSignal;
+}
+
+export interface ExtractResult {
+  raw: string; // the JSON TEXT the model produced — validating it is the caller's job
+  usage: { inputTokens: number; outputTokens: number };
+  attempts?: number;
+}
 
 export interface LlmProvider {
   readonly name: string; // e.g. "groq" — shown in /health and responses
@@ -42,6 +66,7 @@ export interface LlmProvider {
   chat(params: ChatParams): Promise<ChatResult>;
   // AsyncIterable = consumable with `for await (const chunk of provider.stream(...))`.
   stream(params: ChatParams): AsyncIterable<StreamChunk>;
+  extract(params: ExtractParams): Promise<ExtractResult>;
 }
 
 /**
@@ -50,3 +75,11 @@ export interface LlmProvider {
  * Usage: `constructor(@Inject(LLM_PROVIDER) private llm: LlmProvider) {}`
  */
 export const LLM_PROVIDER = Symbol('LLM_PROVIDER');
+
+/**
+ * DI token for the RAW vendor adapter (built by the factory). Only
+ * ResilientLlmProvider injects it; everyone else uses LLM_PROVIDER, which is
+ * the adapter wrapped with timeout + retries. Tests override LLM_ADAPTER with
+ * a flaky fake to exercise the retry logic end to end.
+ */
+export const LLM_ADAPTER = Symbol('LLM_ADAPTER');

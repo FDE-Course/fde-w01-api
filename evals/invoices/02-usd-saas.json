@@ -1,0 +1,26 @@
+{
+  "invoiceNumber": "NS-4471",
+  "vendorName": "Northstar Cloud Hosting LLC",
+  "invoiceDate": "2026-10-31",
+  "currency": "USD",
+  "lineItems": [
+    {
+      "description": "VPS plan M (monthly)",
+      "quantity": 3,
+      "unitPrice": 48.0
+    },
+    {
+      "description": "Managed backups",
+      "quantity": 3,
+      "unitPrice": 12.5
+    },
+    {
+      "description": "Extra IPv4 address",
+      "quantity": 2,
+      "unitPrice": 4.0
+    }
+  ],
+  "subtotal": 189.5,
+  "tax": 15.63,
+  "total": 205.13
+}

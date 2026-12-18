@@ -1,0 +1,26 @@
+{
+  "invoiceNumber": "2026/DS/0389",
+  "vendorName": "Deccan Spice Traders",
+  "invoiceDate": "2026-12-02",
+  "currency": "INR",
+  "lineItems": [
+    {
+      "description": "Cardamom (1 kg)",
+      "quantity": 4,
+      "unitPrice": 2400.0
+    },
+    {
+      "description": "Black pepper (1 kg)",
+      "quantity": 10,
+      "unitPrice": 650.0
+    },
+    {
+      "description": "Turmeric powder (500 g)",
+      "quantity": 12,
+      "unitPrice": 95.0
+    }
+  ],
+  "subtotal": 17240.0,
+  "tax": 862.0,
+  "total": 18102.0
+}

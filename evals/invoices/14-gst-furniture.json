@@ -1,0 +1,21 @@
+{
+  "invoiceNumber": "HYD/FUR/0077",
+  "vendorName": "Charminar Furniture Works",
+  "invoiceDate": "2026-09-05",
+  "currency": "INR",
+  "lineItems": [
+    {
+      "description": "Office chair (ergonomic)",
+      "quantity": 12,
+      "unitPrice": 7499.0
+    },
+    {
+      "description": "Work desk 1400 mm",
+      "quantity": 6,
+      "unitPrice": 11250.0
+    }
+  ],
+  "subtotal": 157488.0,
+  "tax": 28347.84,
+  "total": 185835.84
+}

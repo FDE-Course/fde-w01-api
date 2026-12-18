@@ -1,0 +1,21 @@
+{
+  "invoiceNumber": "FL-3021",
+  "vendorName": "Freelance Writer Ananya Rao",
+  "invoiceDate": "2026-12-05",
+  "currency": "INR",
+  "lineItems": [
+    {
+      "description": "Blog articles (1,500 words)",
+      "quantity": 4,
+      "unitPrice": 3500.0
+    },
+    {
+      "description": "SEO keyword research",
+      "quantity": 1,
+      "unitPrice": 2000.0
+    }
+  ],
+  "subtotal": 16000.0,
+  "tax": 0.0,
+  "total": 16000.0
+}

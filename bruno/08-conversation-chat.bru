@@ -1,0 +1,33 @@
+meta {
+  name: 08 Conversation chat (multi-turn)
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/conversations/{{conversation_id}}/chat
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{access_token}}
+}
+
+body:json {
+  {
+    "content": "My name is Priya. What is a refresh token, in one sentence?",
+    "temperature": 0.7,
+    "maxTokens": 256
+  }
+}
+
+docs {
+  Send this, then change `content` to "What is my name?" and send again:
+  the server re-sends the stored history, so the model "remembers".
+}
+
+assert {
+  res.status: eq 200
+  res.body.content: isString
+}

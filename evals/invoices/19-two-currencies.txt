@@ -1,0 +1,14 @@
+Invoice EXP-2026-118
+Harbor Freight Forwarders Ltd
+Date: 25 November 2026
+
+Ocean freight Mumbai-Rotterdam (20 ft container): USD 1,850.00
+Port handling: USD 240.00
+Documentation fee: USD 60.00
+
+Subtotal: USD 2,150.00
+Tax: USD 0.00 (export of services, zero-rated)
+Total due: USD 2,150.00
+
+For your reference only: approx. INR 1,79,000 at today's rate (1 USD ≈ 83.25 INR).
+Please pay the USD amount.

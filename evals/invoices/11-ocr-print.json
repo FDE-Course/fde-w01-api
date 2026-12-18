@@ -1,0 +1,26 @@
+{
+  "invoiceNumber": "PS-2026-044",
+  "vendorName": "Pixel Square Printing",
+  "invoiceDate": "2026-11-28",
+  "currency": "INR",
+  "lineItems": [
+    {
+      "description": "Visiting cards (box of 100)",
+      "quantity": 8,
+      "unitPrice": 350.0
+    },
+    {
+      "description": "A3 posters",
+      "quantity": 25,
+      "unitPrice": 60.0
+    },
+    {
+      "description": "Standee 6x2.5 ft",
+      "quantity": 2,
+      "unitPrice": 1250.0
+    }
+  ],
+  "subtotal": 6800.0,
+  "tax": 816.0,
+  "total": 7616.0
+}
