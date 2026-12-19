@@ -1,48 +1,48 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ulid } from 'ulid';
+import { newId } from '../common/ids';
 import { LLM_PROVIDER, type LlmProvider, type StreamChunk } from '../llm/llm-provider.interface';
+import { CompletionService } from './completion.service';
 import type { ChatRequestDto } from './dto/chat-request.dto';
+import type { StreamOutcome } from './sse-stream';
 
 /**
- * The chat use-case. Notice what is NOT here: no `import OpenAI`, no
- * `import Anthropic`, no `if (provider === 'groq')`. We depend on the
+ * The stateless Day 2 chat use-case. Notice what is NOT here: no `import OpenAI`,
+ * no `import Anthropic`, no `if (provider === 'groq')`. We depend on the
  * LlmProvider ABSTRACTION; DI hands us whichever adapter the env selected.
  */
 @Injectable()
 export class ChatService {
-  constructor(@Inject(LLM_PROVIDER) private readonly llm: LlmProvider) {}
+  constructor(
+    @Inject(LLM_PROVIDER) private readonly llm: LlmProvider,
+    private readonly completion: CompletionService,
+  ) {}
 
-  async chat(dto: ChatRequestDto) {
-    const started = Date.now();
-    const result = await this.llm.chat({
-      messages: dto.messages,
-      temperature: dto.temperature,
-      maxTokens: dto.maxTokens,
-    });
-
-    return {
+  /** Returns the response body + whether it came from the cache (for `X-Cache`). */
+  async chat(dto: ChatRequestDto, userId: string) {
+    const result = await this.completion.complete({ ...dto, userId });
+    const body = {
       // ULID = sortable unique id (timestamp prefix) — nice for logs.
-      id: `chat_${ulid()}`,
+      id: `chat_${newId()}`,
       provider: this.llm.name,
       model: this.llm.model,
       content: result.content,
       usage: result.usage,
-      latencyMs: Date.now() - started, // always measure LLM latency
+      latencyMs: result.latencyMs,
     };
+    return { body, cached: result.cached };
   }
 
-  /**
-   * Streaming variant. Returns metadata for the `start` event plus the
-   * provider's async iterable. HTTP/SSE details stay in the controller.
-   */
-  stream(dto: ChatRequestDto, signal: AbortSignal) {
-    const meta = { id: `chat_${ulid()}`, provider: this.llm.name, model: this.llm.model };
-    const chunks: AsyncIterable<StreamChunk> = this.llm.stream({
-      messages: dto.messages,
-      temperature: dto.temperature,
-      maxTokens: dto.maxTokens,
-      signal, // abort => provider cancels the upstream HTTP request
-    });
-    return { meta, chunks };
+  /** Metadata for the `start` event — HTTP/SSE details stay in the controller. */
+  streamMeta() {
+    return { id: `chat_${newId()}`, provider: this.llm.name, model: this.llm.model };
+  }
+
+  /** Opens the provider stream; `signal` abort => provider cancels the upstream request. */
+  openStream(dto: ChatRequestDto, signal: AbortSignal): AsyncIterable<StreamChunk> {
+    return this.llm.stream({ ...dto, signal });
+  }
+
+  async recordStream(dto: ChatRequestDto, userId: string, outcome: StreamOutcome) {
+    await this.completion.recordStream({ request: dto, userId }, outcome);
   }
 }

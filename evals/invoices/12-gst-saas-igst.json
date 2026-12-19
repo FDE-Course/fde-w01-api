@@ -1,0 +1,21 @@
+{
+  "invoiceNumber": "GST/KA/2026/1201",
+  "vendorName": "Silicon Plateau Software Services Pvt Ltd",
+  "invoiceDate": "2026-12-01",
+  "currency": "INR",
+  "lineItems": [
+    {
+      "description": "Annual SaaS licence (per seat)",
+      "quantity": 15,
+      "unitPrice": 6000.0
+    },
+    {
+      "description": "Onboarding workshop",
+      "quantity": 1,
+      "unitPrice": 25000.0
+    }
+  ],
+  "subtotal": 115000.0,
+  "tax": 20700.0,
+  "total": 135700.0
+}

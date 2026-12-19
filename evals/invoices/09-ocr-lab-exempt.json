@@ -1,0 +1,26 @@
+{
+  "invoiceNumber": "MD-3307",
+  "vendorName": "Metro Diagnostics Lab",
+  "invoiceDate": "2026-12-09",
+  "currency": "INR",
+  "lineItems": [
+    {
+      "description": "Complete blood count",
+      "quantity": 2,
+      "unitPrice": 350.0
+    },
+    {
+      "description": "Lipid profile",
+      "quantity": 2,
+      "unitPrice": 900.0
+    },
+    {
+      "description": "Home sample collection",
+      "quantity": 1,
+      "unitPrice": 150.0
+    }
+  ],
+  "subtotal": 2650.0,
+  "tax": 0.0,
+  "total": 2650.0
+}

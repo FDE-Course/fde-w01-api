@@ -1,0 +1,21 @@
+{
+  "invoiceNumber": "INV-2026-1101",
+  "vendorName": "Bluebird Office Supplies Pvt Ltd",
+  "invoiceDate": "2026-11-03",
+  "currency": "INR",
+  "lineItems": [
+    {
+      "description": "Printer paper A4 (500 sheets)",
+      "quantity": 20,
+      "unitPrice": 280.0
+    },
+    {
+      "description": "Whiteboard markers (box of 10)",
+      "quantity": 5,
+      "unitPrice": 450.0
+    }
+  ],
+  "subtotal": 7850.0,
+  "tax": 1413.0,
+  "total": 9263.0
+}

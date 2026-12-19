@@ -1,0 +1,21 @@
+{
+  "invoiceNumber": "KB-20261207",
+  "vendorName": "Konkan Bakery & Cafe",
+  "invoiceDate": "2026-12-07",
+  "currency": "INR",
+  "lineItems": [
+    {
+      "description": "Veg sandwiches (catering)",
+      "quantity": 40,
+      "unitPrice": 85.0
+    },
+    {
+      "description": "Filter coffee (flask)",
+      "quantity": 6,
+      "unitPrice": 320.0
+    }
+  ],
+  "subtotal": 5320.0,
+  "tax": 266.0,
+  "total": 5586.0
+}

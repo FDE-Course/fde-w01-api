@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>fde-w01-api · test console</title>
+<!-- Day 3 class console: same origin as the API, so every response header is readable from JS
+     (cross-origin, the browser would hide RateLimit-* / X-Cache unless CORS exposed them). -->
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 0; display: grid; grid-template-columns: 420px 1fr; height: 100vh; }
+  main { padding: 12px; overflow: auto; border-right: 1px solid #ddd; }
+  aside { display: flex; flex-direction: column; overflow: hidden; }
+  section { border: 1px solid #ddd; border-radius: 6px; padding: 8px 10px; margin-bottom: 10px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; margin: 0 0 6px; color: #555; }
+  input, select, textarea, button { font: inherit; }
+  textarea { width: 100%; box-sizing: border-box; font: 12px ui-monospace, monospace; }
+  pre { white-space: pre-wrap; background: #f6f6f6; padding: 6px; margin: 6px 0 0; max-height: 220px; overflow: auto; font-size: 12px; }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+  .muted { color: #777; font-size: 12px; }
+  h2 .muted { text-transform: none; letter-spacing: 0; font-weight: normal; }
+  #log { overflow: auto; flex: 1; font: 12px ui-monospace, monospace; }
+  #log table { border-collapse: collapse; width: 100%; }
+  #log td, #log th { padding: 3px 6px; border-bottom: 1px solid #eee; text-align: left; vertical-align: top; }
+  #log th { position: sticky; top: 0; background: #fafafa; }
+  .s2 { color: #1a7f37; } .s4 { color: #b35900; } .s5 { color: #c62828; } .s0 { color: #c62828; }
+  .chip { display: inline-block; width: 26px; text-align: center; margin: 1px; border-radius: 3px; color: #fff; font-size: 11px; }
+  .chip.s2 { background: #1a7f37; } .chip.s4 { background: #b35900; } .chip.s5, .chip.s0 { background: #c62828; }
+  .src { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .src.cache { background: #dbeafe; color: #1e40af; } .src.replay { background: #ede9fe; color: #5b21b6; }
+  .src.llm { background: #fef3c7; color: #92400e; } .src.blocked { background: #fee2e2; color: #991b1b; }
+  .src.none { background: #eee; color: #666; }
+  details pre { max-height: 360px; }
+  #chatLog { list-style: none; padding: 0; margin: 6px 0 0; max-height: 260px; overflow: auto; }
+  #chatLog li { border-top: 1px solid #eee; padding: 5px 0; font-size: 12px; }
+  #chatLog .q { font-weight: 600; } #chatLog .a { white-space: pre-wrap; color: #333; }
+  .bar { padding: 8px 12px; border-bottom: 1px solid #ddd; display: flex; justify-content: space-between; }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h2>1 · Login</h2>
+    <div class="row">
+      <select id="user" onchange="$('pass').value = PASSWORDS[this.value]">
+        <option>alice</option><option>viewer</option><option>admin</option>
+      </select>
+      <input id="pass" type="password" value="alice123" size="10">
+      <button onclick="login()">Login</button>
+    </div>
+    <div id="who" class="muted">not logged in</div>
+  </section>
+
+  <section>
+    <h2>2 · Chat <span class="muted">(stateless POST /chat — cacheable)</span></h2>
+    <textarea id="chatPrompt" rows="2">What is a token bucket? One sentence.</textarea>
+    <div class="row">
+      <label>temp <input id="chatTemp" type="number" value="0" step="0.1" min="0" max="2" style="width:4em"></label>
+      <button onclick="quickChat()">Send</button>
+      <button onclick="quickChat(3)">Send ×3</button>
+      <button onclick="$('chatLog').textContent = ''; chatStats = { hit: 0, llm: 0 }; renderChatStats()">clear</button>
+    </div>
+    <div class="muted">Only temperature 0 is cached: send the same prompt twice → 2nd is a CACHE HIT
+      (no LLM call, ~ms). Change one character → new key → LLM call. Set temp 0.7 → never cached.</div>
+    <div id="chatStats" class="muted"></div>
+    <ul id="chatLog"></ul>
+  </section>
+
+  <section>
+    <h2>3 · Conversation</h2>
+    <div class="row">
+      <input id="title" placeholder="title (optional)" size="18">
+      <button onclick="createConversation()">Create</button>
+      <button onclick="listConversations()">List</button>
+    </div>
+    <div class="row"><select id="conv" style="flex:1"><option value="">— no conversation —</option></select>
+      <button onclick="loadMessages()">Messages</button></div>
+    <textarea id="msg" rows="2">My name is Priya. What is a token bucket?</textarea>
+    <div class="row">
+      <label><input id="stream" type="checkbox" checked> stream</label>
+      <label>temp <input id="temp" type="number" value="0.7" step="0.1" min="0" max="2" style="width:4em"></label>
+      <button onclick="chat()">Send</button><button onclick="ctrl?.abort()">Stop</button>
+      <span class="muted">temp 0 → cacheable (X-Cache)</span>
+    </div>
+    <pre id="chatOut"></pre>
+  </section>
+
+  <section>
+    <h2>4 · Extract</h2>
+    <textarea id="invoice" rows="8"></textarea>
+    <div class="row">
+      <select id="method"><option>json_mode</option><option>json_schema</option><option>tool_call</option></select>
+      <input id="idem" placeholder="Idempotency-Key (optional)" size="20">
+      <button onclick="$('idem').value = crypto.randomUUID()">new key</button>
+      <button onclick="extract()">Extract</button>
+    </div>
+    <div class="muted">Same key twice → <code>Idempotent-Replayed: true</code>, no second LLM call.</div>
+    <pre id="extractOut"></pre>
+  </section>
+
+  <section>
+    <h2>5 · Rate limit burst</h2>
+    <div class="row">
+      <input id="burstN" type="number" value="25" min="1" max="100" style="width:4em"> requests
+      <button onclick="burst()">Fire</button>
+    </div>
+    <div class="muted">Sequential <code>POST /chat</code> at temperature 0 with one fixed prompt, so after the
+      first call the cache answers and the LLM is called about once. The bucket still counts every request.</div>
+    <div id="burstOut"></div>
+  </section>
+
+  <section>
+    <h2>6 · Admin</h2>
+    <button onclick="usage()">GET /admin/usage</button> <span class="muted">admin scope only (others → 403)</span>
+    <pre id="usageOut"></pre>
+  </section>
+</main>
+
+<aside>
+  <div class="bar"><b>Responses</b><button onclick="$('logBody').textContent = ''">clear</button></div>
+  <div id="log"><table>
+    <thead><tr><th>time</th><th>request</th><th>status</th><th>source</th><th>ms</th><th>key headers · click ▸ for everything</th></tr></thead>
+    <tbody id="logBody"></tbody>
+  </table></div>
+</aside>
+
+<script>
+const $ = (id) => document.getElementById(id); // explicit lookup, never implicit window[id] globals
+const PASSWORDS = { alice: 'alice123', viewer: 'viewer123', admin: 'admin123' }; // seeded demo users
+const KEY_HEADERS = ['x-cache', 'ratelimit-limit', 'ratelimit-remaining', 'retry-after', 'idempotent-replayed'];
+let token, ctrl; // access token in memory only (not localStorage)
+
+$('invoice').value = `Invoice number: INV-2026-1101
+Invoice date: 3 November 2026
+Vendor: Bluebird Office Supplies Pvt Ltd
+
+- Printer paper A4 (500 sheets): 20 x INR 280.00
+- Whiteboard markers (box of 10): 5 x INR 450.00
+
+Subtotal: INR 7,850.00
+GST (18%): INR 1,413.00
+Total due: INR 9,263.00`;
+
+/** Where did this answer come from? Read from the response headers only, so it shows what the
+ *  server really did: X-Cache / Idempotent-Replayed are set by the API, SSE is never cached. */
+function sourceOf(res, path, isSse) {
+  if (res.headers.get('idempotent-replayed') === 'true') return ['replay', 'IDEMPOTENT REPLAY · no LLM call'];
+  if (res.status === 429 && res.headers.has('ratelimit-limit')) return ['blocked', 'RATE LIMITED · no LLM call'];
+  if (res.status === 503) return ['blocked', 'REDIS DOWN · no LLM call'];
+  if (res.status === 401 || res.status === 403 || res.status === 400 || res.status === 404) {
+    return LLM_PATH.test(path) ? ['blocked', `REJECTED (${res.status}) · no LLM call`] : ['none', '—'];
+  }
+  if (res.headers.get('x-cache') === 'HIT') return ['cache', 'CACHE HIT · no LLM call'];
+  if (res.headers.get('x-cache') === 'MISS') return ['llm', 'LLM CALL · cache miss'];
+  if (isSse) return ['llm', 'LLM CALL · stream (never cached)'];
+  if (LLM_PATH.test(path)) return ['llm', 'LLM CALL'];
+  return ['none', '— no LLM'];
+}
+const LLM_PATH = /^\/(chat|extract)|\/chat(\/stream)?$/;
+
+/** fetch + log one row: status, latency and the Day 3 headers. Returns {res, body}. */
+async function api(method, path, body, extraHeaders = {}) {
+  const headers = { ...extraHeaders };
+  if (token) headers.Authorization = 'Bearer ' + token;
+  if (body !== undefined && !(body instanceof URLSearchParams)) headers['Content-Type'] = 'application/json';
+  const started = performance.now();
+  let res;
+  try {
+    res = await fetch(path, { method, headers, signal: extraHeaders.signal,
+      body: body === undefined ? undefined : body instanceof URLSearchParams ? body : JSON.stringify(body) });
+  } catch (err) {
+    logRow({ method, path, status: 0, ms: performance.now() - started, source: ['blocked', 'NETWORK ERROR'],
+      keyHeaders: err.name, request: body });
+    throw err;
+  }
+  const ms = performance.now() - started;
+  const isSse = res.headers.get('content-type')?.includes('text/event-stream');
+  const row = logRow({ method, path, status: res.status, ms, source: sourceOf(res, path, isSse),
+    keyHeaders: KEY_HEADERS.filter((h) => res.headers.has(h)).map((h) => `${h}: ${res.headers.get(h)}`).join('\n'),
+    allHeaders: [...res.headers].map(([k, v]) => `${k}: ${v}`).join('\n'), request: body,
+    isSse });
+  if (isSse) return { res, row };
+  const text = await res.text();
+  let parsed; try { parsed = JSON.parse(text); } catch { parsed = text; }
+  row.setBody(parsed);
+  return { res, body: parsed, row };
+}
+
+/** One log row; its last cell expands to request body, ALL response headers and the full body. */
+function logRow({ method, path, status, ms, source, keyHeaders, allHeaders = '', request, isSse }) {
+  const tr = document.createElement('tr');
+  const cells = [new Date().toLocaleTimeString(), `${method} ${path}`, status || 'ERR', '',
+    Math.round(ms) + (isSse ? ' (to headers)' : ''), ''];
+  for (const c of cells) { const td = document.createElement('td'); td.textContent = c; tr.append(td); }
+  tr.children[2].className = 's' + String(status)[0];
+  const badge = document.createElement('span');
+  badge.className = 'src ' + source[0]; badge.textContent = source[1];
+  tr.children[3].append(badge);
+  const details = document.createElement('details');
+  const summary = document.createElement('summary');
+  summary.textContent = keyHeaders || '(no rate-limit / cache headers)';
+  summary.style.whiteSpace = 'pre';
+  const pre = document.createElement('pre');
+  const reqText = request === undefined ? '' : request instanceof URLSearchParams
+    ? redact(Object.fromEntries(request)) : JSON.stringify(request, null, 2);
+  const render = (bodyText) => (pre.textContent =
+    (reqText ? `── request body\n${reqText}\n\n` : '') + `── response headers\n${allHeaders}\n\n── response body\n${bodyText}`);
+  render(isSse ? '(streaming…)' : '');
+  details.append(summary, pre);
+  tr.children[5].append(details);
+  $('logBody').prepend(tr);
+  return { setBody: (b) => render(typeof b === 'string' ? b : JSON.stringify(redactTokens(b), null, 2)) };
+}
+const redact = (o) => JSON.stringify({ ...o, password: o.password && '•••' }, null, 2);
+const redactTokens = (b) => (b && b.access_token ? { ...b, access_token: b.access_token.slice(0, 16) + '…',
+  refresh_token: b.refresh_token && b.refresh_token.slice(0, 8) + '…' } : b);
+const sourceLine = (res) => `[${sourceOf(res, '/chat', false)[1]}]`;
+
+const show = (id, v) => ($(id).textContent = typeof v === 'string' ? v : JSON.stringify(v, null, 2));
+
+async function login() {
+  token = undefined;
+  const { res, body } = await api('POST', '/auth/token', new URLSearchParams({
+    grant_type: 'password', username: $('user').value, password: $('pass').value }));
+  token = res.ok ? body.access_token : undefined;
+  $('who').textContent = res.ok ? `✔ ${$('user').value}: ${body.scope}` : `✘ ${body.error}`;
+  if (res.ok) listConversations();
+}
+
+async function createConversation() {
+  const { res, body } = await api('POST', '/conversations', $('title').value ? { title: $('title').value } : {});
+  if (res.ok) { await listConversations(); $('conv').value = body.id; }
+  else show('chatOut', body);
+}
+
+async function listConversations() {
+  const { res, body } = await api('GET', '/conversations?limit=50');
+  if (!res.ok) return show('chatOut', body);
+  const sel = $('conv'), keep = sel.value;
+  sel.length = 1;
+  for (const c of body.items) sel.add(new Option(`${c.title ?? '(untitled)'} · ${c.id.slice(-6)}`, c.id));
+  sel.value = keep;
+}
+
+async function loadMessages() {
+  if (!$('conv').value) return show('chatOut', 'Pick or create a conversation first.');
+  const { body } = await api('GET', `/conversations/${$('conv').value}/messages`);
+  show('chatOut', body.items ? body.items.map((m) => `${m.role}: ${m.content}`).join('\n\n') : body);
+}
+
+/** Without a conversation: stateless /chat. With one: the server adds the history. */
+async function chat() {
+  ctrl?.abort(); // a second Send cancels the previous stream
+  const conv = $('conv').value, content = $('msg').value, temperature = Number($('temp').value);
+  const base = conv ? `/conversations/${conv}/chat` : '/chat';
+  const payload = conv ? { content, temperature } : { messages: [{ role: 'user', content }], temperature };
+  if (!$('stream').checked) {
+    const { res, body } = await api('POST', base, payload);
+    if (!res.ok) return show('chatOut', `${sourceLine(res)}\n\n${JSON.stringify(body, null, 2)}`);
+    const { content: answer, ...details } = body;
+    return show('chatOut', `${sourceLine(res)}\n\n${answer}\n\n── details\n${JSON.stringify(details, null, 2)}`);
+  }
+  ctrl = new AbortController();
+  show('chatOut', '');
+  const { res, row } = await api('POST', base + '/stream', payload, { signal: ctrl.signal });
+  if (!res.ok) {
+    const text = await res.text(); row.setBody(text);
+    return show('chatOut', `${sourceLine(res)}\n\n${res.status} ${text}`);
+  }
+  $('chatOut').textContent = '[LLM CALL · stream (never cached)]\n\n';
+  const transcript = [];
+  const reader = res.body.getReader(), decoder = new TextDecoder(); let buf = '';
+  try {
+    while (true) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const events = buf.split('\n\n'); buf = events.pop(); // keep the incomplete tail
+      for (const e of events) {
+        const type = e.match(/^event: (.*)$/m)?.[1], data = e.match(/^data: (.*)$/m)?.[1];
+        if (type && type !== 'token') transcript.push(`event: ${type}\ndata: ${data}`);
+        if (type === 'start' || type === 'done' || type === 'error') row.setBody(transcript.join('\n\n'));
+        if (type === 'start') $('chatOut').textContent += `── start ${data}\n\n`;
+        if (type === 'token') $('chatOut').textContent += JSON.parse(data).text;
+        if (type === 'done' || type === 'error') $('chatOut').textContent += `\n\n[${type}] ${data}`;
+      }
+    }
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      $('chatOut').textContent += '\n\n[stopped by you → server saves the partial reply with [stopped]]';
+      transcript.push('(client aborted)'); row.setBody(transcript.join('\n\n'));
+    }
+    else throw err;
+  }
+}
+
+/** Stateless /chat: each answer is listed with where it came from — cache or a real LLM call. */
+let chatStats = { hit: 0, llm: 0 };
+function renderChatStats() {
+  const total = chatStats.hit + chatStats.llm;
+  $('chatStats').textContent = total ? `${total} chats · ${chatStats.llm} LLM calls · ${chatStats.hit} cache hits` +
+    ` (hit rate ${Math.round((100 * chatStats.hit) / total)}%)` : '';
+}
+async function quickChat(times = 1) {
+  const content = $('chatPrompt').value, temperature = Number($('chatTemp').value);
+  for (let i = 0; i < times; i++) {
+    const { res, body } = await api('POST', '/chat', { messages: [{ role: 'user', content }], temperature });
+    let [kind, label] = sourceOf(res, '/chat', false);
+    if (kind === 'llm' && temperature !== 0) label = 'LLM CALL · not cacheable (temp > 0)';
+    if (res.ok) chatStats[kind === 'cache' ? 'hit' : 'llm']++;
+    const li = document.createElement('li');
+    const badge = document.createElement('span'); badge.className = 'src ' + kind; badge.textContent = label;
+    const meta = document.createElement('span'); meta.className = 'muted';
+    meta.textContent = res.ok
+      ? ` ${body.latencyMs} ms · temp ${temperature} · ${body.model} · tokens ${body.usage?.inputTokens ?? '?'}→${body.usage?.outputTokens ?? '?'}`
+      : ` ${res.status} ${body.error ?? ''}`;
+    const q = document.createElement('div'); q.className = 'q'; q.textContent = '› ' + content;
+    const a = document.createElement('div'); a.className = 'a'; a.textContent = res.ok ? body.content : JSON.stringify(body);
+    li.append(badge, meta, q, a);
+    $('chatLog').prepend(li);
+    renderChatStats();
+  }
+}
+
+async function extract() {
+  const headers = $('idem').value ? { 'Idempotency-Key': $('idem').value } : {};
+  const { res, body } = await api('POST', '/extract', { text: $('invoice').value, method: $('method').value }, headers);
+  show('extractOut', `${sourceLine(res)}\n\n${JSON.stringify(body, null, 2)}`);
+}
+
+async function burst() {
+  const n = Number($('burstN').value), out = $('burstOut');
+  out.textContent = '';
+  const counts = {};
+  for (let i = 1; i <= n; i++) {
+    let status = 0, label = 'network error';
+    try {
+      const { res } = await api('POST', '/chat',
+        { messages: [{ role: 'user', content: 'Say OK.' }], temperature: 0, maxTokens: 16 });
+      status = res.status; label = sourceOf(res, '/chat', false)[1].split(' ·')[0];
+    } catch { /* network error → logged as ERR */ }
+    counts[label] = (counts[label] ?? 0) + 1;
+    const chip = document.createElement('span');
+    chip.className = 'chip s' + String(status)[0];
+    chip.textContent = status === 200 ? (label === 'CACHE HIT' ? 'C' : 'L') : status || 'ERR';
+    chip.title = `#${i} ${status} ${label}`;
+    out.append(chip);
+  }
+  const summary = document.createElement('div');
+  summary.className = 'muted';
+  summary.textContent = Object.entries(counts).map(([s, c]) => `${s}: ${c}`).join(' · ') +
+    '   (L = LLM call, C = cache hit, 429 = rate limited)';
+  out.append(summary);
+}
+
+async function usage() {
+  const { body } = await api('GET', '/admin/usage');
+  show('usageOut', body);
+}
+</script>
+</body>
+</html>

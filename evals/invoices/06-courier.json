@@ -1,0 +1,21 @@
+{
+  "invoiceNumber": "ATL-0912",
+  "vendorName": "Atlas Courier Services",
+  "invoiceDate": "2026-11-20",
+  "currency": "INR",
+  "lineItems": [
+    {
+      "description": "Same-day delivery (city)",
+      "quantity": 14,
+      "unitPrice": 180.0
+    },
+    {
+      "description": "Inter-city parcel up to 5 kg",
+      "quantity": 6,
+      "unitPrice": 540.0
+    }
+  ],
+  "subtotal": 5760.0,
+  "tax": 1036.8,
+  "total": 6796.8
+}

@@ -1,5 +1,13 @@
 import OpenAI from 'openai';
-import type { ChatParams, ChatResult, LlmProvider, StreamChunk } from './llm-provider.interface';
+import type {
+  ChatParams,
+  ChatResult,
+  ExtractParams,
+  ExtractResult,
+  LlmProvider,
+  StreamChunk,
+} from './llm-provider.interface';
+import { extractRequestFields, readExtractedJson } from './openai-extract';
 import { toUpstreamError } from './upstream.error';
 
 export interface OpenAiCompatibleOptions {
@@ -30,7 +38,8 @@ export class OpenAiCompatibleProvider implements LlmProvider {
       apiKey: opts.apiKey,
       baseURL: opts.baseURL,
       timeout: opts.timeoutMs, // per attempt, in ms
-      maxRetries: 2, // SDK retries 429/5xx with backoff. Worst case ≈ 3 × timeout!
+      // Retries happen in ONE place we control and count: ResilientLlmProvider.
+      maxRetries: 0,
       // OpenRouter asks apps to identify themselves (used for their rankings).
       defaultHeaders:
         opts.name === 'openrouter'
@@ -83,6 +92,30 @@ export class OpenAiCompatibleProvider implements LlmProvider {
       // Some "compatible" providers ignore include_usage. Fall back to counting
       // chunks — approximate (a chunk is often, not always, one token).
       yield { type: 'done', usage: usage ?? { inputTokens: 0, outputTokens: chunks } };
+    } catch (err) {
+      throw toUpstreamError(err, this.name, OpenAI);
+    }
+  }
+
+  async extract(params: ExtractParams): Promise<ExtractResult> {
+    try {
+      // temperature 0: we want the most likely reading of the invoice, not creativity.
+      const base = this.body({
+        messages: params.messages,
+        temperature: 0,
+        maxTokens: params.maxTokens,
+      });
+      const res = await this.client.chat.completions.create(
+        { ...base, ...extractRequestFields(params) },
+        { signal: params.signal },
+      );
+      return {
+        raw: readExtractedJson(params, res),
+        usage: {
+          inputTokens: res.usage?.prompt_tokens ?? 0,
+          outputTokens: res.usage?.completion_tokens ?? 0,
+        },
+      };
     } catch (err) {
       throw toUpstreamError(err, this.name, OpenAI);
     }

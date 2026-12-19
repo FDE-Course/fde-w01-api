@@ -1,0 +1,21 @@
+{
+  "invoiceNumber": "TT-55019",
+  "vendorName": "Thames Tea Merchants Ltd",
+  "invoiceDate": "2026-10-02",
+  "currency": "GBP",
+  "lineItems": [
+    {
+      "description": "Assam breakfast tea (1 kg)",
+      "quantity": 6,
+      "unitPrice": 18.5
+    },
+    {
+      "description": "Darjeeling first flush (250 g)",
+      "quantity": 10,
+      "unitPrice": 9.75
+    }
+  ],
+  "subtotal": 208.5,
+  "tax": 41.7,
+  "total": 250.2
+}

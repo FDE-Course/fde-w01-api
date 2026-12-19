@@ -1,0 +1,26 @@
+{
+  "invoiceNumber": "MH/ELEC/26-27/0912",
+  "vendorName": "Sahyadri Electricals",
+  "invoiceDate": "2026-12-11",
+  "currency": "INR",
+  "lineItems": [
+    {
+      "description": "LED panel light 18 W",
+      "quantity": 40,
+      "unitPrice": 520.0
+    },
+    {
+      "description": "Copper wire 2.5 sq mm (90 m coil)",
+      "quantity": 5,
+      "unitPrice": 2850.0
+    },
+    {
+      "description": "MCB 32 A",
+      "quantity": 10,
+      "unitPrice": 310.0
+    }
+  ],
+  "subtotal": 38150.0,
+  "tax": 6867.0,
+  "total": 45017.0
+}

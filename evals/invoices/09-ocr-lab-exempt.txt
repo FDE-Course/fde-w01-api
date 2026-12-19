@@ -1,0 +1,11 @@
+METRO DIAGNOSTICS LAB
+   Patient bill        MD-3307
+   Date: 9th Dec 2026
+ Test                      Qty     Price
+ Complete blood count      2       350.00
+ Lipid profile             2       900.00
+ Home sample collection    1       150.00
+ ------------------------------------------
+ Gross                             2,650.00
+ GST                               0.00  (healthcare services exempt)
+ Net payable                       2,650.00

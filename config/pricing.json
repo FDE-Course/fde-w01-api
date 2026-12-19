@@ -1,0 +1,8 @@
+{
+  "_comment": "USD per 1M tokens. PLACEHOLDER values — instructor: replace with the providers' current PUBLIC list prices before class. Keys starting with _ are ignored. Unknown model => cost null + one warning.",
+  "mock-1": { "inputPerMTok": 0.1, "outputPerMTok": 0.4 },
+  "gemini-3.5-flash-lite": { "inputPerMTok": 0.1, "outputPerMTok": 0.4 },
+  "gemini-3.5-flash": { "inputPerMTok": 0.3, "outputPerMTok": 2.5 },
+  "openai/gpt-oss-120b": { "inputPerMTok": 0.15, "outputPerMTok": 0.6 },
+  "claude-haiku-5-5": { "inputPerMTok": 1.0, "outputPerMTok": 5.0 }
+}

@@ -1,0 +1,17 @@
+From: billing@northstar-hosting.example
+To: ops@yourco.example
+Subject: Your invoice NS-4471
+
+Northstar Cloud Hosting LLC
+Invoice #NS-4471 — issued Oct 31, 2026
+
+Item                     Qty   Unit price
+VPS plan M (monthly)     3     $48.00
+Managed backups          3     $12.50
+Extra IPv4 address       2     $4.00
+
+Subtotal   $189.50
+Sales tax (8.25%)  $15.63
+TOTAL (USD)   $205.13
+
+All amounts in US dollars.

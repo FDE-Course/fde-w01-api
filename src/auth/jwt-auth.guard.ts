@@ -38,7 +38,7 @@ export class JwtAuthGuard implements CanActivate {
 
     try {
       const { sub, scope } = await this.tokens.verifyAccessToken(token);
-      const user = this.users.findById(sub);
+      const user = await this.users.findById(sub);
       if (!user) return this.reject(res, 'Unknown user');
       // Scopes come from the TOKEN (what was granted), not from the user record.
       req.user = { id: user.id, username: user.username, scopes: scope.split(' ').filter(Boolean) };

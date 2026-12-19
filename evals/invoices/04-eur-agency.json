@@ -1,0 +1,26 @@
+{
+  "invoiceNumber": "Q-88213",
+  "vendorName": "Lumen Design Studio",
+  "invoiceDate": "2026-09-15",
+  "currency": "EUR",
+  "lineItems": [
+    {
+      "description": "Logo design",
+      "quantity": 1,
+      "unitPrice": 900.0
+    },
+    {
+      "description": "Brand guidelines document",
+      "quantity": 1,
+      "unitPrice": 650.0
+    },
+    {
+      "description": "Revision rounds",
+      "quantity": 3,
+      "unitPrice": 80.0
+    }
+  ],
+  "subtotal": 1790.0,
+  "tax": 375.9,
+  "total": 2165.9
+}

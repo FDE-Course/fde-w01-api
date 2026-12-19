@@ -3,19 +3,13 @@ import { ConfigService } from '@nestjs/config';
 import { jwtVerify, SignJWT } from 'jose';
 import { randomUUID } from 'node:crypto';
 import type { Env } from '../config/env.schema';
+import { RefreshTokenStore } from './refresh-token.store';
 
 /** The claims we put inside our JWTs (beyond the registered iss/aud/exp/...). */
 interface OurClaims {
   typ: 'access' | 'refresh'; // stops a refresh token being used as an access token
   scope: string; // space-separated, OAuth2 style: "chat:read chat:write"
   family?: string; // refresh tokens only — see rotation below
-}
-
-/** Server-side record of every refresh token we've issued (by its jti). */
-interface RefreshRecord {
-  userId: string;
-  family: string;
-  used: boolean;
 }
 
 export interface TokenPair {
@@ -37,12 +31,12 @@ export class TokenService {
   // HS256 = HMAC-SHA256 with one shared secret (sign + verify with the same key).
   private readonly secret: Uint8Array;
 
-  // In-memory refresh-token store. Production: Redis/Postgres with a TTL so it
-  // doesn't grow forever (Day 3). Access tokens are NOT stored — they're stateless.
-  private readonly refreshTokens = new Map<string, RefreshRecord>();
-  private readonly revokedFamilies = new Set<string>();
-
-  constructor(private readonly config: ConfigService<Env, true>) {
+  // Refresh tokens are tracked in Redis (Day 3 — was an in-memory Map on Day 2).
+  // Access tokens are NOT stored — they're stateless.
+  constructor(
+    private readonly config: ConfigService<Env, true>,
+    private readonly store: RefreshTokenStore,
+  ) {
     this.secret = new TextEncoder().encode(this.config.get('JWT_SECRET', { infer: true }));
   }
 
@@ -59,7 +53,7 @@ export class TokenService {
 
     // Remember the refresh token's jti so we can detect when it's used twice.
     const refreshJti = randomUUID();
-    this.refreshTokens.set(refreshJti, { userId, family, used: false });
+    await this.store.save(refreshJti, { userId, family }, refreshTtl);
     const refreshToken = await this.sign(
       { typ: 'refresh', scope, family },
       userId,
@@ -93,18 +87,17 @@ export class TokenService {
     const claims = await this.verify(token); // signature, exp, iss, aud
     if (claims.typ !== 'refresh' || !claims.family) throw new Error('not a refresh token');
 
-    const record = this.refreshTokens.get(claims.jti);
-    if (!record || this.revokedFamilies.has(record.family)) {
-      throw new Error('refresh token revoked or unknown');
-    }
-    if (record.used) {
-      this.revokedFamilies.add(record.family); // 🚨 reuse => kill the whole family
+    // Atomic check-and-mark in Redis (Lua) — see refresh-token.store.ts for the race.
+    const refreshTtl = this.config.get('REFRESH_TOKEN_TTL_SEC', { infer: true });
+    const result = await this.store.consume(claims.jti, claims.family, refreshTtl);
+    if (result.status === 'reused') {
+      // 🚨 the store has already revoked the whole family
       throw new Error('refresh token reuse detected — family revoked');
     }
+    if (result.status !== 'ok') throw new Error(`refresh token ${result.status}`);
 
-    record.used = true;
     // Same family, same scopes as the original grant.
-    return this.issueTokenPair(record.userId, claims.scope, record.family);
+    return this.issueTokenPair(result.userId, claims.scope, claims.family);
   }
 
   private async sign(

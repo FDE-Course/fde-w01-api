@@ -1,0 +1,30 @@
+meta {
+  name: 07 Conversation create
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/conversations
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{access_token}}
+}
+
+body:json {
+  {
+    "title": "Planning the Day 3 demo"
+  }
+}
+
+script:post-response {
+  // Save the id so 08 / 09 talk to this conversation.
+  bru.setEnvVar("conversation_id", res.body.id);
+}
+
+assert {
+  res.status: eq 201
+}

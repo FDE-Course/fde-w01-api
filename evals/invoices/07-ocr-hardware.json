@@ -1,0 +1,26 @@
+{
+  "invoiceNumber": "TX/26/7710",
+  "vendorName": "Sharma Hardware Stores",
+  "invoiceDate": "2026-10-11",
+  "currency": "INR",
+  "lineItems": [
+    {
+      "description": "PVC pipe 1 inch (3 m)",
+      "quantity": 25,
+      "unitPrice": 210.0
+    },
+    {
+      "description": "Elbow joint 1 inch",
+      "quantity": 60,
+      "unitPrice": 18.0
+    },
+    {
+      "description": "Teflon tape",
+      "quantity": 30,
+      "unitPrice": 22.0
+    }
+  ],
+  "subtotal": 6990.0,
+  "tax": 1258.2,
+  "total": 8248.2
+}

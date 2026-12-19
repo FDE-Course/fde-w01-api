@@ -1,0 +1,10 @@
+Sahyadri Electricals — Tax Invoice
+Invoice No: MH/ELEC/26-27/0912
+Date: 11-12-2026
+1) LED panel light 18 W — HSN 8539 — 40 nos @ ₹520.00
+2) Copper wire 2.5 sq mm (90 m coil) — HSN 8539 — 5 nos @ ₹2,850.00
+3) MCB 32 A — HSN 8539 — 10 nos @ ₹310.00
+Taxable Value ₹38,150.00
+CGST @9% ₹3,433.50
+SGST @9% ₹3,433.50
+Total ₹45,017.00

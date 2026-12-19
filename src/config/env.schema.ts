@@ -46,6 +46,20 @@ export const envSchema = z
     LLM_API_KEY: optionalString,
     LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
     LLM_BASE_URL: optionalString.pipe(z.url().optional()),
+    LLM_MAX_RETRIES: z.coerce.number().int().min(0).max(10).default(3),
+    LLM_RETRY_BASE_MS: z.coerce.number().int().positive().default(500),
+
+    // Day 3 — infrastructure. Both are REQUIRED: the API cannot run without them.
+    DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+    REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+
+    // Token-bucket rate limit, per user. Defaults ≈ 20 requests/minute with a burst of 20.
+    RATE_LIMIT_CAPACITY: z.coerce.number().int().positive().default(20),
+    RATE_LIMIT_REFILL_PER_SEC: z.coerce.number().positive().default(0.333),
+
+    HISTORY_MAX_MESSAGES: z.coerce.number().int().positive().default(20),
+    CACHE_TTL_SEC: z.coerce.number().int().positive().default(3600),
+    IDEMPOTENCY_TTL_SEC: z.coerce.number().int().positive().default(86400),
   })
   // superRefine = cross-field rules. "API key is required" depends on ANOTHER
   // field's value, which a per-field validator cannot express.
@@ -55,7 +69,7 @@ export const envSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['LLM_API_KEY'],
-        message: `required when LLM_PROVIDER=${env.LLM_PROVIDER}`,
+        message: `required when LLM_PROVIDER=${env.LLM_PROVIDER} (or set LLM_PROVIDER=mock to run offline)`,
       });
     }
     if (!env.LLM_MODEL) {

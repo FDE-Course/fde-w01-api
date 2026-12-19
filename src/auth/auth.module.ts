@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
+import { RefreshTokenStore } from './refresh-token.store';
 import { ScopesGuard } from './scopes.guard';
 import { TokenService } from './token.service';
 import { UsersRepository } from './users.repository';
@@ -14,7 +15,14 @@ import { UsersRepository } from './users.repository';
  */
 @Module({
   controllers: [AuthController],
-  providers: [UsersRepository, TokenService, AuthService, JwtAuthGuard, ScopesGuard],
+  providers: [
+    UsersRepository,
+    RefreshTokenStore,
+    TokenService,
+    AuthService,
+    JwtAuthGuard,
+    ScopesGuard,
+  ],
   exports: [UsersRepository, TokenService, JwtAuthGuard, ScopesGuard],
 })
 export class AuthModule {}

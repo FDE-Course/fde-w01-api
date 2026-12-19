@@ -1,11 +1,18 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AdminModule } from './admin/admin.module';
 import { AuthModule } from './auth/auth.module';
 import { ChatModule } from './chat/chat.module';
+import { ConversationsModule } from './conversations/conversations.module';
 import { validateEnv } from './config/env.schema';
+import { DbModule } from './db/db.module';
+import { ExtractModule } from './extract/extract.module';
 import { HealthController } from './health/health.controller';
+import { LlmCallsModule } from './llm-calls/llm-calls.module';
 import { LlmModule } from './llm/llm.module';
 import { PitfallsController } from './pitfalls/pitfalls.controller';
+import { RateLimitModule } from './rate-limit/rate-limit.module';
+import { RedisModule } from './redis/redis.module';
 
 /**
  * The ROOT module — Nest builds the dependency graph starting here.
@@ -19,9 +26,18 @@ import { PitfallsController } from './pitfalls/pitfalls.controller';
     // Loads .env, runs our Zod validator, and makes ConfigService injectable
     // everywhere (isGlobal). Bad env => validateEnv() exits before anything starts.
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnv }),
+    // Day 3 infrastructure. Both connect in onModuleInit, so a missing
+    // Postgres/Redis stops the boot with a clear error.
+    DbModule,
+    RedisModule,
     LlmModule,
+    LlmCallsModule,
+    RateLimitModule,
     AuthModule,
     ChatModule,
+    ConversationsModule,
+    ExtractModule,
+    AdminModule,
   ],
   // The pitfalls demo endpoints burn CPU on purpose — never expose them in
   // production. (ConfigModule.forRoot above has already loaded .env into

@@ -1,0 +1,12 @@
+Invoice from Atlas Courier Services
+
+Invoice ID: ATL-0912
+Billing date: 2026-11-20
+
+Charges:
+  Same-day delivery (city): 14 shipments at INR 180.00
+  Inter-city parcel up to 5 kg: 6 shipments at INR 540.00
+
+Amount before tax: INR 5,760.00
+IGST 18%: INR 1,036.80
+Total payable: INR 6,796.80

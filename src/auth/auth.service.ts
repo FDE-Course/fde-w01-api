@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
+import { DependencyUnavailableException } from '../common/dependency-unavailable';
 import { OAuthError } from './oauth-error';
 import { TokenService, type TokenPair } from './token.service';
 import { UsersRepository } from './users.repository';
@@ -18,7 +19,7 @@ export class AuthService {
 
   /** grant_type=password: trade username + password for a token pair. */
   async passwordGrant(username: string, password: string, scope?: string): Promise<TokenPair> {
-    const user = this.users.findByUsername(username);
+    const user = await this.users.findByUsername(username);
 
     // Always run bcrypt, even for unknown users. Otherwise "user not found"
     // answers in 1 ms and "wrong password" in 80 ms — a timing side-channel
@@ -44,7 +45,9 @@ export class AuthService {
   async refreshGrant(refreshToken: string): Promise<TokenPair> {
     try {
       return await this.tokens.rotateRefreshToken(refreshToken);
-    } catch {
+    } catch (err) {
+      // Redis down is OUR problem, not a bad token: surface it as 503.
+      if (err instanceof DependencyUnavailableException) throw err;
       // Expired, forged, reused, revoked... all map to the same OAuth2 error.
       // Don't tell the caller WHICH check failed — that helps attackers.
       throw new OAuthError(401, 'invalid_grant', 'Invalid or expired refresh token');

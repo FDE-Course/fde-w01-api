@@ -1,0 +1,14 @@
+SHARMA HARDWARE STORES
+GSTIN 27AABCS0000X1Z5   |   TAX INVOICE
+Inv No : TX/26/7710        Dt : 11/10/2026
+----------------------------------------------
+S.No | Particulars            | Qty | Rate   | Amt
+1    | PVC PIPE 1 INCH (3 M)  | 25  | 210.00 | 5,250.00
+2    | ELBOW JOINT 1 INCH     | 60  | 18.00 | 1,080.00
+3    | TEFLON TAPE            | 30  | 22.00 | 660.00
+----------------------------------------------
+                         Taxable Amt   6,990.00
+                         CGST 9%       629.10
+                         SGST 9%       629.10
+                         NET AMOUNT    8,248.20
+E&OE   Rupees only

@@ -1,3 +1,5 @@
+import { TEST_DATABASE_URL, TEST_REDIS_URL } from './test-urls';
+
 /**
  * Runs before every test file (see vitest.config.ts → setupFiles).
  * ConfigModule validates env the moment AppModule is imported, so the env
@@ -10,3 +12,9 @@ process.env.LLM_PROVIDER = 'mock';
 process.env.LLM_API_KEY = '';
 process.env.LLM_MODEL = '';
 process.env.ACCESS_TOKEN_TTL_SEC = '900';
+
+// Day 3: local Postgres + Redis, prepared by test/global-setup.ts.
+process.env.DATABASE_URL = TEST_DATABASE_URL;
+process.env.REDIS_URL = TEST_REDIS_URL;
+process.env.RATE_LIMIT_CAPACITY ??= '1000'; // high by default; rate-limit tests lower it
+process.env.LLM_RETRY_BASE_MS = '1'; // retries back off in ms, not seconds, in tests

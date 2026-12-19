@@ -2,9 +2,13 @@ import { Global, Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env, LlmProviderName } from '../config/env.schema';
 import { AnthropicProvider } from './anthropic.provider';
-import { LLM_PROVIDER, type LlmProvider } from './llm-provider.interface';
+import { LlmCache } from './llm-cache';
+import { LLM_ADAPTER, LLM_PROVIDER, type LlmProvider } from './llm-provider.interface';
 import { MockProvider } from './mock.provider';
 import { OpenAiCompatibleProvider } from './openai-compatible.provider';
+import { ResilientLlmProvider } from './resilient-llm';
+
+type Config = ConfigService<Env, true>;
 
 /**
  * ┌──────────────────────── WHICH DESIGN PATTERN IS THIS? ────────────────────────┐
@@ -31,7 +35,7 @@ export const PROVIDER_BASE_URLS: Record<'openai' | 'groq' | 'gemini' | 'openrout
 };
 
 /** The factory function. Plain function = trivially unit-testable. */
-export function createLlmProvider(config: ConfigService<Env, true>): LlmProvider {
+export function createLlmProvider(config: Config): LlmProvider {
   const name: LlmProviderName = config.get('LLM_PROVIDER', { infer: true });
   // env.schema.ts guarantees model + key exist whenever name !== 'mock'.
   const model = config.get('LLM_MODEL', { infer: true }) ?? '';
@@ -54,27 +58,41 @@ export function createLlmProvider(config: ConfigService<Env, true>): LlmProvider
 }
 
 /**
- * DI TEACHING MOMENT — a FACTORY PROVIDER.
- * `provide`    = the token consumers ask for (LLM_PROVIDER).
+ * DI TEACHING MOMENT — FACTORY PROVIDERS, chained.
+ * `provide`    = the token consumers ask for.
  * `useFactory` = code Nest runs ONCE at startup to build the value.
- * `inject`     = what Nest passes into the factory (here: ConfigService).
- * Switch provider by editing .env — zero code changes in ChatService.
+ * `inject`     = what Nest passes into the factory.
  *
+ *   LLM_ADAPTER  = the raw adapter picked from env (Adapter + Factory)
+ *   LLM_PROVIDER = that adapter wrapped by ResilientLlmProvider (Decorator)
+ *
+ * Switch provider by editing .env — zero code changes in ChatService.
  * @Global() so any module can inject LLM_PROVIDER without importing LlmModule.
  */
 @Global()
 @Module({
   providers: [
     {
-      provide: LLM_PROVIDER,
-      useFactory: (config: ConfigService<Env, true>): LlmProvider => {
+      provide: LLM_ADAPTER,
+      useFactory: (config: Config): LlmProvider => {
         const provider = createLlmProvider(config);
         new Logger('LlmModule').log(`Using ${provider.name} (${provider.model})`);
         return provider;
       },
       inject: [ConfigService],
     },
+    {
+      provide: LLM_PROVIDER,
+      useFactory: (adapter: LlmProvider, config: Config): LlmProvider =>
+        new ResilientLlmProvider(adapter, {
+          timeoutMs: config.get('LLM_TIMEOUT_MS', { infer: true }),
+          maxRetries: config.get('LLM_MAX_RETRIES', { infer: true }),
+          retryBaseMs: config.get('LLM_RETRY_BASE_MS', { infer: true }),
+        }),
+      inject: [LLM_ADAPTER, ConfigService],
+    },
+    LlmCache, // response cache (Redis), shared by chat + extract
   ],
-  exports: [LLM_PROVIDER],
+  exports: [LLM_PROVIDER, LlmCache],
 })
 export class LlmModule {}

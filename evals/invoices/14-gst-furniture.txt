@@ -1,0 +1,10 @@
+Charminar Furniture Works
+Tax Invoice HYD/FUR/0077, dated 5 September 2026
+Bill to: Example Analytics Pvt Ltd, Hyderabad
+
+Office chair (ergonomic): 12 units @ INR 7,499.00
+Work desk 1400 mm: 6 units @ INR 11,250.00
+
+Taxable amount INR 157,488.00
+CGST 9% INR 14,173.92 + SGST 9% INR 14,173.92
+Total INR 185,835.84 (incl. GST)

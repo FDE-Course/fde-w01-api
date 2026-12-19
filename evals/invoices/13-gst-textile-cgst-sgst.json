@@ -1,0 +1,21 @@
+{
+  "invoiceNumber": "TN-MILL-5521",
+  "vendorName": "Kaveri Textile Mills",
+  "invoiceDate": "2026-10-22",
+  "currency": "INR",
+  "lineItems": [
+    {
+      "description": "Cotton fabric (metre)",
+      "quantity": 400,
+      "unitPrice": 145.0
+    },
+    {
+      "description": "Polyester blend (metre)",
+      "quantity": 250,
+      "unitPrice": 120.0
+    }
+  ],
+  "subtotal": 88000.0,
+  "tax": 4400.0,
+  "total": 92400.0
+}

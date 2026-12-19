@@ -1,5 +1,27 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { ChatParams, ChatResult, LlmProvider, StreamChunk } from './llm-provider.interface';
+import type {
+  ChatParams,
+  ChatResult,
+  ExtractParams,
+  ExtractResult,
+  LlmProvider,
+  StreamChunk,
+} from './llm-provider.interface';
+
+/** A fixed, VALID invoice (math checks out) — what the mock 'extracts' from any text. */
+export const MOCK_INVOICE = {
+  invoiceNumber: 'INV-2026-0042',
+  vendorName: 'Acme Supplies Pvt Ltd',
+  invoiceDate: '2026-12-01',
+  currency: 'INR',
+  lineItems: [
+    { description: 'A4 paper (ream)', quantity: 10, unitPrice: 250 },
+    { description: 'Stapler', quantity: 2, unitPrice: 400 },
+  ],
+  subtotal: 3300,
+  tax: 594,
+  total: 3894,
+};
 
 /**
  * Offline provider: no network, no API key, deterministic output.
@@ -42,6 +64,13 @@ export class MockProvider implements LlmProvider {
       yield { type: 'token', text: i === 0 ? words[i] : ` ${words[i]}` };
     }
     yield { type: 'done', usage: this.usageFor(params, content) };
+  }
+
+  // Same answer whatever the method: the mock has no API quirks to adapt to.
+  async extract(params: ExtractParams): Promise<ExtractResult> {
+    const raw = JSON.stringify(MOCK_INVOICE);
+    const inputTokens = params.messages.reduce((n, m) => n + m.content.split(/\s+/).length, 0);
+    return { raw, usage: { inputTokens, outputTokens: Math.round(raw.length / 4) } }; // ~4 chars/token
   }
 
   private answerFor(params: ChatParams): string {

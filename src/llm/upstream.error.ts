@@ -3,28 +3,43 @@
  *
  * Every vendor SDK throws its own error classes (OpenAI.RateLimitError,
  * Anthropic.APIConnectionTimeoutError, ...). Part of an ADAPTER's job is to
- * translate those into ONE vocabulary, so the HTTP layer maps errors without
- * knowing which vendor is behind the interface.
+ * translate those into ONE vocabulary, so the HTTP layer and the retry policy
+ * decide without knowing which vendor is behind the interface.
  */
 export type UpstreamErrorKind = 'timeout' | 'rate_limited' | 'upstream_error';
 
+export interface UpstreamErrorDetails {
+  status?: number; // HTTP status from the provider, if it answered at all
+  retryAfter?: string; // passed through from the provider's 429
+  network?: boolean; // connection failed before any HTTP response (DNS, reset, ...)
+}
+
 export class UpstreamError extends Error {
+  readonly status?: number;
+  readonly retryAfter?: string;
+  readonly network: boolean;
+  attempts = 1; // set by ResilientLlmProvider: how many tries it took to fail
+
   constructor(
     readonly kind: UpstreamErrorKind,
     readonly provider: string,
-    readonly retryAfter?: string, // passed through from the provider's 429
+    details: UpstreamErrorDetails = {},
   ) {
     // Never put the raw upstream body or the API key in the message.
-    super(`${provider}: ${kind}`);
+    super(`${provider}: ${kind}${details.status ? ` (${details.status})` : ''}`);
     this.name = 'UpstreamError';
+    this.status = details.status;
+    this.retryAfter = details.retryAfter;
+    this.network = details.network ?? false;
   }
 }
 
-/** The two error classes we need from a vendor SDK (both SDKs export them). */
+/** The error classes we need from a vendor SDK (both SDKs export them). */
 type ErrorClass = abstract new (...args: never) => Error;
 export interface SdkErrorClasses {
   APIUserAbortError: ErrorClass;
   APIConnectionTimeoutError: ErrorClass;
+  APIConnectionError: ErrorClass;
 }
 
 /**
@@ -38,14 +53,15 @@ export function toUpstreamError(err: unknown, provider: string, sdk: SdkErrorCla
   // not a provider failure — re-throw untouched so the caller can recognise it.
   if (err instanceof sdk.APIUserAbortError) return err;
   if (err instanceof sdk.APIConnectionTimeoutError) return new UpstreamError('timeout', provider);
+  // Checked AFTER the timeout class, which is a subclass of APIConnectionError.
+  if (err instanceof sdk.APIConnectionError) {
+    return new UpstreamError('upstream_error', provider, { network: true });
+  }
 
   const e = err as { status?: number; headers?: Headers };
   if (e?.status === 429) {
-    return new UpstreamError(
-      'rate_limited',
-      provider,
-      e.headers?.get?.('retry-after') ?? undefined,
-    );
+    const retryAfter = e.headers?.get?.('retry-after') ?? undefined;
+    return new UpstreamError('rate_limited', provider, { status: 429, retryAfter });
   }
-  return new UpstreamError('upstream_error', provider);
+  return new UpstreamError('upstream_error', provider, { status: e?.status });
 }

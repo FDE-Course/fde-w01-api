@@ -2,3 +2,7 @@ BUILD_SPEC.md
 pnpm-lock.yaml
 dist
 public/stream.html
+public/console.html
+BUILD_SPEC_D3.md
+src/generated
+evals/report.md
