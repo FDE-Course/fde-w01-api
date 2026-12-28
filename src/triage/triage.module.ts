@@ -8,5 +8,6 @@ import { TriageService } from './triage.service';
   imports: [AuthModule, ExtractModule], // ExtractModule provides the ask → validate → repair calls
   controllers: [TriageController],
   providers: [TriageService],
+  exports: [TriageService], // the eval script calls the service directly
 })
 export class TriageModule {}

@@ -25,6 +25,7 @@ export interface TriageResponse {
   valid: boolean; // passed the Zod schema (possibly after the repair call)
   repaired: boolean; // the FIRST answer was invalid, the repair call fixed it
   errors: string[]; // Zod errors when invalid
+  servedBy: 'primary' | 'fallback'; // which model gave this answer
   promptVersion: string;
   model: string;
   usage: Usage;
@@ -57,7 +58,7 @@ export class TriageService implements OnApplicationBootstrap {
 
   async triage(
     email: string,
-    opts: { promptVersion?: string; userId?: string } = {},
+    opts: { promptVersion?: string; userId?: string; useCache?: boolean } = {},
   ): Promise<{ body: TriageResponse; cached: boolean }> {
     const started = Date.now();
     const prompt = this.promptOr400(opts.promptVersion ?? this.defaultVersion());
@@ -72,7 +73,8 @@ export class TriageService implements OnApplicationBootstrap {
       userId: opts.userId,
     };
 
-    const cacheKey = this.cacheKey(req, model, prompt);
+    // The eval opts out: a cached answer would hide what a prompt change costs.
+    const cacheKey = opts.useCache === false ? undefined : this.cacheKey(req, model, prompt);
     const hit = cacheKey ? await this.cache.get<TriageResponse>(cacheKey) : undefined;
     if (hit) {
       const body = { ...hit, costUsd: 0, latencyMs: Date.now() - started };
@@ -91,6 +93,7 @@ export class TriageService implements OnApplicationBootstrap {
       valid: check.ok,
       errors: check.ok ? [] : check.errors,
       ...result, // usage, cachedInputTokens, repaired
+      servedBy: 'primary',
       promptVersion: prompt.version,
       model,
       costUsd: computeCostUsd(model, result.usage),

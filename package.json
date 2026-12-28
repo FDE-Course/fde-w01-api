@@ -18,7 +18,8 @@
     "db:seed": "node -r @swc-node/register src/db/db.cli.ts seed",
     "db:reset": "node -r @swc-node/register src/db/db.cli.ts reset",
     "db:pull": "prisma db pull && prisma generate",
-    "eval:extract": "node -r @swc-node/register scripts/eval-extract.ts"
+    "eval:extract": "node -r @swc-node/register scripts/eval-extract.ts",
+    "eval:prompts": "node -r @swc-node/register scripts/eval-prompts.ts"
   },
   "keywords": [],
   "author": "",

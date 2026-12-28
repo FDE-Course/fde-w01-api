@@ -67,6 +67,7 @@ pnpm demo:block             # event-loop blocking demo (needs the server running
 pnpm db:migrate | db:seed   # apply new migrations / upsert the 3 users
 pnpm db:pull                # prisma db pull && prisma generate (after adding a migration)
 pnpm eval:extract           # extraction reliability eval → evals/report.md
+pnpm eval:prompts --versions v1,v2   # prompt eval → evals/triage/reports/<timestamp>.md (--provider mock = offline)
 ```
 
 Local infra needed for `dev` **and** `test`: Postgres on :5432 with role `fde`/`fde` and databases
@@ -143,6 +144,7 @@ test/
 public/stream.html           tiny browser demo: login + streamed chat + Stop button
 bruno/                       requests 01-health … 13-triage, env "local"
 scripts/blocking-demo.sh     times /health while a blocking/non-blocking endpoint runs
+scripts/eval-prompts.ts       prompt eval CLI; logic in scripts/eval/ (args, run, score, report)
 scripts/eval-extract.ts      extraction eval (calls ExtractService directly)
 prompts/<name>/<version>.md   versioned prompts — NEVER edit a used version, add the next one
 db/migrations/*.sql          schema source of truth — NEVER edit an applied file
@@ -261,6 +263,8 @@ Inside an SSE stream (headers already sent) errors become `event: error` with th
   change the text the model sees.
 - **`cachedInputTokens`** is the provider's prompt cache and sits outside `usage`, so existing response
   shapes don't change. `null` = not reported; never store a guessed 0.
+- **Prompt eval:** `evals/triage/eval.jsonl` is the scoring set. Never copy its emails into a prompt;
+  `test/prompt-leakage.spec.ts` fails if you do. Eval runs bypass the Redis response cache.
 - **Redis Lua** (`defineCommand`): token bucket (uses Redis `TIME`) and refresh check-and-mark —
   both must stay atomic. The client has `enableOfflineQueue: false`, so a Redis outage fails fast.
 - **Failure policy:** rate limit + idempotency + refresh store → 503 (fail closed); cache → treated as
@@ -306,7 +310,7 @@ Inside an SSE stream (headers already sent) errors become `event: error` with th
   at import time.
 - Never `return` from `beforeEach` (e.g. `beforeEach(() => spy.mockClear())`): Vitest treats a
   returned function as a teardown hook and calls it.
-- Current count: 63 tests in 15 files. Add a test with every behaviour change.
+- Current count: 73 tests in 17 files. Add a test with every behaviour change.
 
 ## 9. Git workflow & tags (the class depends on these)
 
@@ -326,6 +330,7 @@ Inside an SSE stream (headers already sent) errors become `event: error` with th
 | `w01d3-final`      | eval dataset + script, Bruno 07–12, README (`main` HEAD)                                |
 | `w02d1-start`      | triage dataset, `/triage` with one hard-coded v1 prompt                                 |
 | `w02d1-registry`   | `prompts/triage/` v1–v4, prompt registry, prompt version + cached tokens in `llm_calls` |
+| `w02d1-eval`       | `pnpm eval:prompts`, reports, leakage test                                              |
 
 Branches: `lab-start` = `w01d2-providers`; `lab-d3-start` = `w01d3-llm-client` + `/extract` stub
 (json_mode only, `TODO(lab)` markers, `.todo` tests).
