@@ -1,103 +1,93 @@
 import { Inject, Injectable, UnprocessableEntityException } from '@nestjs/common';
-import type { z } from 'zod';
-import { LlmCallLog, type LlmCallEntry, type LlmCallKind } from '../llm-calls/llm-call-log';
+import { LlmCallLog, type LlmCallEntry } from '../llm-calls/llm-call-log';
+import { logFallback, refOf } from '../llm/fallback-llm';
 import {
+  LLM_FALLBACK,
   LLM_PROVIDER,
-  type ChatMessage,
-  type ExtractMethod,
-  type ExtractParams,
   type ExtractResult,
   type LlmProvider,
 } from '../llm/llm-provider.interface';
 import { computeCostUsd } from '../llm/pricing';
 import { UpstreamError } from '../llm/upstream.error';
 import { repairMessages } from './prompts';
+import {
+  EXTRACT_MAX_TOKENS,
+  type StructuredOutcome,
+  type StructuredRequest,
+} from './structured.types';
 import { parseStructured, type Validation } from './validate';
 
-export const EXTRACT_MAX_TOKENS = 2048;
+/** One provider answer, plus which model really gave it and what it cost. */
+type CallResult = ExtractResult & { model: string; costUsd: number | null };
 
-export type Usage = { inputTokens: number; outputTokens: number };
-
-/** WHAT we want back. /extract asks for an invoice, /triage for a triage result; the rest is shared. */
-export interface StructuredTarget<T> {
-  kind: LlmCallKind; // how the call is labelled in llm_calls
-  schema: ExtractParams['schema']; // what we ASK for (JSON Schema)
-  zod: z.ZodType<T>; // what we ACCEPT
-}
-
-/** One structured request. The options after `method` are optional: /extract doesn't need them. */
-export interface StructuredRequest<T> {
-  target: StructuredTarget<T>;
-  messages: ChatMessage[];
-  method: ExtractMethod;
-  userId?: string;
-  temperature?: number;
-  model?: string; // overrides LLM_MODEL
-  prompt?: { name: string; version: string }; // logged, so every answer can be traced back
-}
-
-export interface StructuredOutcome<T> {
-  check: Validation<T>;
-  usage: Usage;
-  cachedInputTokens: number | null;
-  repaired: boolean;
-}
-
-/** Structured LLM calls, shared by /extract and /triage: ask, validate, repair once, log. */
+/** Structured LLM calls, shared by /extract and /triage: ask, validate, repair, fall back, log. */
 @Injectable()
 export class ExtractCalls {
   constructor(
     @Inject(LLM_PROVIDER) private readonly llm: LlmProvider,
+    @Inject(LLM_FALLBACK) private readonly fallback: LlmProvider | null,
     private readonly callLog: LlmCallLog,
   ) {}
 
-  /** Ask → validate → at most ONE repair call that shows the model its own Zod errors. */
+  /** Ask → validate → at most ONE repair call → at most ONE call to the fallback model. */
   async callWithRepair<T>(req: StructuredRequest<T>): Promise<StructuredOutcome<T>> {
     const first = await this.call(req);
-    const cached = first.cachedInputTokens ?? null;
     const check = parseStructured(first.raw, req.target.zod);
-    if (check.ok) return { check, usage: first.usage, cachedInputTokens: cached, repaired: false };
+    if (check.ok) return outcome(check, [first]);
 
-    const messages = repairMessages(req.messages, first.raw, check.errors);
-    const second = await this.call({ ...req, messages });
+    // Show the model its own output and the Zod errors. Ask whoever answered first.
+    const repairReq = { ...req, messages: repairMessages(req.messages, first.raw, check.errors) };
+    const llm = first.fallback && this.fallback ? this.fallback : this.llm;
+    const second = await this.call(repairReq, llm);
     const recheck = parseStructured(second.raw, req.target.zod);
-    return {
-      check: recheck,
-      usage: addUsage(first.usage, second.usage),
-      cachedInputTokens: addReported(cached, second.cachedInputTokens ?? null),
-      repaired: recheck.ok,
-    };
+    if (recheck.ok) return outcome(recheck, [first, second], true);
+
+    if (this.fallback && !second.fallback) {
+      logFallback('output still invalid after the repair');
+      // The ORIGINAL messages: a fresh start, without the primary's bad output.
+      // If the fallback fails as well, we report the invalid answer we already have.
+      const third = await this.call(req, this.fallback).catch(() => undefined);
+      if (third) return outcome(parseStructured(third.raw, req.target.zod), [first, second, third]);
+    }
+    return outcome(recheck, [first, second]);
   }
 
-  /** One provider call = one llm_calls row (the repair call gets its own). */
-  private async call(req: StructuredRequest<unknown>): Promise<ExtractResult> {
-    const { target, messages, method, temperature, model } = req;
+  /** One logged request to a provider (the repair and the fallback call get their own row). */
+  private async call(req: StructuredRequest<unknown>, llm = this.llm): Promise<CallResult> {
+    const { target, messages, method, temperature } = req;
+    const direct = llm === this.fallback ? refOf(llm) : undefined;
+    const requestedModel = direct ? undefined : req.model; // `model` belongs to the primary
     const started = Date.now();
     try {
-      const result = await this.llm.extract({
+      const result = await llm.extract({
         messages,
         method,
         schema: target.schema,
         maxTokens: EXTRACT_MAX_TOKENS,
         temperature,
-        model,
+        model: requestedModel,
       });
+      const fallback = result.fallback ?? direct;
+      const model = fallback?.model ?? requestedModel ?? llm.model;
+      const costUsd = computeCostUsd(model, result.usage);
       await this.log(req, {
+        ...fallback, // provider + model, when it was the fallback
+        servedBy: fallback ? 'fallback' : 'primary',
         response: { raw: result.raw },
         usage: result.usage,
         cachedInputTokens: result.cachedInputTokens,
-        costUsd: computeCostUsd(model ?? this.llm.model, result.usage),
+        costUsd,
         latencyMs: Date.now() - started,
         attempts: result.attempts,
       });
-      return result;
+      return { ...result, fallback, model, costUsd };
     } catch (err) {
-      const attempts = err instanceof UpstreamError ? err.attempts : 1;
       await this.log(req, {
+        ...direct,
         status: 'error',
         error: (err as Error).message,
         latencyMs: Date.now() - started,
-        attempts,
+        attempts: err instanceof UpstreamError ? err.attempts : 1,
       });
       // 400 = "I don't support that parameter" (e.g. json_schema on some
       // providers). For the lab that's a FINDING, reported as 422, not a bug.
@@ -105,7 +95,7 @@ export class ExtractCalls {
         throw new UnprocessableEntityException({
           error: 'method_not_supported',
           method,
-          provider: this.llm.name,
+          provider: llm.name,
         });
       }
       throw err;
@@ -127,11 +117,22 @@ export class ExtractCalls {
   }
 }
 
-/** null = "not reported". Add only what was reported; never turn null into 0. */
-const addReported = (a: number | null, b: number | null) =>
-  a === null && b === null ? null : (a ?? 0) + (b ?? 0);
-
-const addUsage = (a: Usage, b: Usage): Usage => ({
-  inputTokens: a.inputTokens + b.inputTokens,
-  outputTokens: a.outputTokens + b.outputTokens,
-});
+/** Adds up what all the calls used; the LAST call is the one that produced the answer. */
+function outcome<T>(check: Validation<T>, calls: CallResult[], repaired = false) {
+  const last = calls[calls.length - 1];
+  const sum = (pick: (c: CallResult) => number) => calls.reduce((n, c) => n + pick(c), 0);
+  const reported = calls.some((c) => c.cachedInputTokens != null); // null = never reported
+  const priced = calls.every((c) => c.costUsd !== null); // one unknown price → total unknown
+  return {
+    check,
+    repaired,
+    servedBy: last.fallback ? ('fallback' as const) : ('primary' as const),
+    model: last.model,
+    usage: {
+      inputTokens: sum((c) => c.usage.inputTokens),
+      outputTokens: sum((c) => c.usage.outputTokens),
+    },
+    cachedInputTokens: reported ? sum((c) => c.cachedInputTokens ?? 0) : null,
+    costUsd: priced ? Number(sum((c) => c.costUsd ?? 0).toFixed(6)) : null,
+  };
+}

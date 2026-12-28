@@ -18,6 +18,7 @@ export interface LlmCallEntry {
   error?: string;
   usage?: { inputTokens: number; outputTokens: number };
   cachedInputTokens?: number | null; // null = the provider didn't report it
+  servedBy?: 'primary' | 'fallback'; // unset when no model answered (error, cache hit)
   prompt?: { name: string; version: string }; // set for prompts from the registry
   costUsd?: number | null;
   latencyMs: number;
@@ -55,6 +56,7 @@ export class LlmCallLog {
           input_tokens: entry.usage?.inputTokens,
           output_tokens: entry.usage?.outputTokens,
           cached_input_tokens: entry.cachedInputTokens,
+          served_by: entry.servedBy,
           prompt_name: entry.prompt?.name,
           prompt_version: entry.prompt?.version,
           cost_usd: entry.costUsd ?? undefined,

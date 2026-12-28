@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { toJsonSchema } from '../common/json-schema';
-import type { StructuredTarget } from './extract-calls';
+import type { StructuredTarget } from './structured.types';
 
 /**
  * The TARGET of extraction. One Zod schema, three jobs (same idea as Day 2 DTOs):

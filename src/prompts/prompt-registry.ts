@@ -34,7 +34,12 @@ export class PromptRegistry implements OnModuleInit {
   private prompts = new Map<string, Prompt[]>();
 
   onModuleInit(): void {
-    this.prompts = loadPrompts(PROMPTS_DIR); // throws → the app refuses to boot
+    this.load(PROMPTS_DIR); // throws → the app refuses to boot
+  }
+
+  /** Tests load small fixture prompts instead, so they don't break when prompts/ changes. */
+  load(dir: string): void {
+    this.prompts = loadPrompts(dir);
     for (const [name, all] of this.prompts) {
       this.logger.log(`prompt "${name}": ${all.map((p) => p.version).join(', ')}`);
     }

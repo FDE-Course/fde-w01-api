@@ -14,6 +14,7 @@ import { PitfallsController } from './pitfalls/pitfalls.controller';
 import { PromptsModule } from './prompts/prompts.module';
 import { RateLimitModule } from './rate-limit/rate-limit.module';
 import { RedisModule } from './redis/redis.module';
+import { TriageSamplesController } from './triage/triage-samples.controller';
 import { TriageModule } from './triage/triage.module';
 
 /**
@@ -43,12 +44,12 @@ import { TriageModule } from './triage/triage.module';
     TriageModule,
     AdminModule,
   ],
-  // The pitfalls demo endpoints burn CPU on purpose — never expose them in
-  // production. (ConfigModule.forRoot above has already loaded .env into
+  // The pitfalls demo endpoints burn CPU on purpose, and /dev/* serves dataset
+  // samples — never expose them in production. (ConfigModule.forRoot above has already loaded .env into
   // process.env by the time this array is evaluated.)
   controllers: [
     HealthController,
-    ...(process.env.NODE_ENV === 'production' ? [] : [PitfallsController]),
+    ...(process.env.NODE_ENV === 'production' ? [] : [PitfallsController, TriageSamplesController]),
   ],
 })
 export class AppModule {}

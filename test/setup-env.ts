@@ -11,6 +11,9 @@ process.env.JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 process.env.LLM_PROVIDER = 'mock';
 process.env.LLM_API_KEY = '';
 process.env.LLM_MODEL = '';
+process.env.LLM_FALLBACK_PROVIDER = ''; // fallback tests switch these on per file
+process.env.MOCK_FAIL_MODE = '';
+process.env.TRIAGE_PROMPT_VERSION = 'v1';
 process.env.ACCESS_TOKEN_TTL_SEC = '900';
 
 // Day 3: local Postgres + Redis, prepared by test/global-setup.ts.

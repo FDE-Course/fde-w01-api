@@ -6,15 +6,14 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../config/env.schema';
+import { ExtractCalls } from '../extract/extract-calls';
 import {
   EXTRACT_MAX_TOKENS,
-  ExtractCalls,
   type StructuredRequest,
   type Usage,
-} from '../extract/extract-calls';
+} from '../extract/structured.types';
 import { LlmCache } from '../llm/llm-cache';
 import { LLM_PROVIDER, type LlmProvider } from '../llm/llm-provider.interface';
-import { computeCostUsd } from '../llm/pricing';
 import { PromptRegistry, type Prompt } from '../prompts/prompt-registry';
 import { TRIAGE_TARGET, type TriageResult } from './triage.schema';
 
@@ -92,14 +91,14 @@ export class TriageService implements OnApplicationBootstrap {
       data: check.ok ? check.data : null,
       valid: check.ok,
       errors: check.ok ? [] : check.errors,
-      ...result, // usage, cachedInputTokens, repaired
-      servedBy: 'primary',
+      ...result, // repaired, servedBy, model, usage, cachedInputTokens, costUsd
       promptVersion: prompt.version,
-      model,
-      costUsd: computeCostUsd(model, result.usage),
       latencyMs: Date.now() - started,
     };
-    if (cacheKey && body.valid) await this.cache.set(cacheKey, body); // never cache a bad answer
+    // Never cache a bad answer, nor a fallback one: it would outlive the primary's outage.
+    if (cacheKey && body.valid && body.servedBy === 'primary') {
+      await this.cache.set(cacheKey, body);
+    }
     return { body, cached: false };
   }
 

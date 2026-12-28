@@ -1,0 +1,35 @@
+meta {
+  name: 14 Triage with prompt v1
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/triage
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{access_token}}
+}
+
+headers {
+  Idempotency-Key: triage-v1-{{idempotency_key}}
+}
+
+body:json {
+  {
+    "promptVersion": "v1",
+    "email": "Hi, order KK-10482 was due today but the tracking link opens a blank page. Where is my parcel?\n\nAsha Krishnan"
+  }
+}
+
+docs {
+  Same email as request 13, but answered by the weak baseline prompt: compare the two.
+}
+
+assert {
+  res.status: eq 200
+  res.body.promptVersion: eq v1
+}

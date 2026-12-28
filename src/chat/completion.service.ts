@@ -16,6 +16,8 @@ export interface CompletionInput {
 
 export interface CompletionOutput {
   content: string;
+  provider: string; // the one that really answered (it may be the fallback)
+  model: string;
   usage: { inputTokens: number; outputTokens: number };
   costUsd: number | null;
   latencyMs: number;
@@ -60,18 +62,21 @@ export class CompletionService {
         costUsd: 0,
         latencyMs,
       });
-      return { ...hit, costUsd: 0, latencyMs, cached: true };
+      return { ...hit, ...meta, costUsd: 0, latencyMs, cached: true };
     }
 
     try {
       const result = await this.llm.chat({ messages, temperature, maxTokens });
-      if (cacheKey)
+      // Never cache a fallback answer: it would outlive the primary's outage.
+      if (cacheKey && !result.fallback)
         await this.cache.set(cacheKey, { content: result.content, usage: result.usage });
       const latencyMs = Date.now() - started; // always measure LLM latency
-      const costUsd = computeCostUsd(this.llm.model, result.usage);
+      const served = result.fallback ?? meta;
+      const costUsd = computeCostUsd(served.model, result.usage);
       await this.callLog.record({
         ...base,
-        ...meta,
+        ...served,
+        servedBy: result.fallback ? 'fallback' : 'primary',
         response: { content: result.content },
         status: 'ok',
         usage: result.usage,
@@ -80,7 +85,8 @@ export class CompletionService {
         latencyMs,
         attempts: result.attempts,
       });
-      return { content: result.content, usage: result.usage, costUsd, latencyMs, cached: false };
+      const { content, usage } = result;
+      return { content, ...served, usage, costUsd, latencyMs, cached: false };
     } catch (err) {
       await this.callLog.record({
         ...base,
@@ -99,11 +105,12 @@ export class CompletionService {
     ctx: { request: unknown; userId: string; conversationId?: string },
     outcome: StreamOutcome,
   ): Promise<void> {
+    const served = outcome.fallback ?? { provider: this.llm.name, model: this.llm.model };
     await this.callLog.record({
       ...ctx,
       kind: 'stream',
-      provider: this.llm.name,
-      model: this.llm.model,
+      ...served,
+      servedBy: outcome.usage && (outcome.fallback ? 'fallback' : 'primary'), // only if it finished
       response: { content: outcome.text },
       status: outcome.status,
       error: outcome.error,
@@ -111,7 +118,7 @@ export class CompletionService {
       cachedInputTokens: outcome.cachedInputTokens,
       // Aborted streams have no final usage; tokens already generated were
       // still billed — an honest log would estimate them (Week 2: tokenizers).
-      costUsd: outcome.usage ? computeCostUsd(this.llm.model, outcome.usage) : null,
+      costUsd: outcome.usage ? computeCostUsd(served.model, outcome.usage) : null,
       latencyMs: outcome.latencyMs,
       attempts: outcome.attempts,
     });

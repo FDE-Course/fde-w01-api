@@ -2,8 +2,14 @@ import { Global, Logger, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env, LlmProviderName } from '../config/env.schema';
 import { AnthropicProvider } from './anthropic.provider';
+import { FallbackLlmProvider } from './fallback-llm';
 import { LlmCache } from './llm-cache';
-import { LLM_ADAPTER, LLM_PROVIDER, type LlmProvider } from './llm-provider.interface';
+import {
+  LLM_ADAPTER,
+  LLM_FALLBACK,
+  LLM_PROVIDER,
+  type LlmProvider,
+} from './llm-provider.interface';
 import { MockProvider } from './mock.provider';
 import { OpenAiCompatibleProvider } from './openai-compatible.provider';
 import { ResilientLlmProvider } from './resilient-llm';
@@ -34,28 +40,39 @@ export const PROVIDER_BASE_URLS: Record<'openai' | 'groq' | 'gemini' | 'openrout
   openrouter: 'https://openrouter.ai/api/v1',
 };
 
-/** The factory function. Plain function = trivially unit-testable. */
-export function createLlmProvider(config: Config): LlmProvider {
-  const name: LlmProviderName = config.get('LLM_PROVIDER', { infer: true });
-  // env.schema.ts guarantees model + key exist whenever name !== 'mock'.
-  const model = config.get('LLM_MODEL', { infer: true }) ?? '';
-  const apiKey = config.get('LLM_API_KEY', { infer: true }) ?? '';
-  const timeoutMs = config.get('LLM_TIMEOUT_MS', { infer: true });
+export interface ProviderSettings {
+  name: LlmProviderName;
+  model: string;
+  apiKey: string;
+  timeoutMs: number;
+  baseURL?: string;
+  mockFailMode?: Env['MOCK_FAIL_MODE'];
+}
 
+/** The factory function. Plain function = trivially unit-testable. Builds primary AND fallback. */
+export function createLlmProvider(settings: ProviderSettings): LlmProvider {
+  const { name, model, apiKey, timeoutMs } = settings;
   switch (name) {
     case 'mock':
-      return new MockProvider();
+      return new MockProvider(undefined, settings.mockFailMode);
     case 'anthropic':
       return new AnthropicProvider({ model, apiKey, timeoutMs });
     case 'openai':
     case 'groq':
     case 'gemini':
     case 'openrouter': {
-      const baseURL = config.get('LLM_BASE_URL', { infer: true }) ?? PROVIDER_BASE_URLS[name];
+      const baseURL = settings.baseURL ?? PROVIDER_BASE_URLS[name];
       return new OpenAiCompatibleProvider({ name, model, apiKey, baseURL, timeoutMs });
     }
   }
 }
+
+const resilient = (adapter: LlmProvider, config: Config) =>
+  new ResilientLlmProvider(adapter, {
+    timeoutMs: config.get('LLM_TIMEOUT_MS', { infer: true }),
+    maxRetries: config.get('LLM_MAX_RETRIES', { infer: true }),
+    retryBaseMs: config.get('LLM_RETRY_BASE_MS', { infer: true }),
+  });
 
 /**
  * DI TEACHING MOMENT — FACTORY PROVIDERS, chained.
@@ -64,7 +81,9 @@ export function createLlmProvider(config: Config): LlmProvider {
  * `inject`     = what Nest passes into the factory.
  *
  *   LLM_ADAPTER  = the raw adapter picked from env (Adapter + Factory)
- *   LLM_PROVIDER = that adapter wrapped by ResilientLlmProvider (Decorator)
+ *   LLM_FALLBACK = a second, resilient provider from LLM_FALLBACK_*, or null
+ *   LLM_PROVIDER = LLM_ADAPTER wrapped by ResilientLlmProvider (Decorator),
+ *                  and by FallbackLlmProvider when there is a fallback
  *
  * Switch provider by editing .env — zero code changes in ChatService.
  * @Global() so any module can inject LLM_PROVIDER without importing LlmModule.
@@ -75,24 +94,46 @@ export function createLlmProvider(config: Config): LlmProvider {
     {
       provide: LLM_ADAPTER,
       useFactory: (config: Config): LlmProvider => {
-        const provider = createLlmProvider(config);
+        // env.schema.ts guarantees model + key exist whenever the provider isn't 'mock'.
+        const provider = createLlmProvider({
+          name: config.get('LLM_PROVIDER', { infer: true }),
+          model: config.get('LLM_MODEL', { infer: true }) ?? '',
+          apiKey: config.get('LLM_API_KEY', { infer: true }) ?? '',
+          baseURL: config.get('LLM_BASE_URL', { infer: true }),
+          timeoutMs: config.get('LLM_TIMEOUT_MS', { infer: true }),
+          mockFailMode: config.get('MOCK_FAIL_MODE', { infer: true }),
+        });
         new Logger('LlmModule').log(`Using ${provider.name} (${provider.model})`);
         return provider;
       },
       inject: [ConfigService],
     },
     {
-      provide: LLM_PROVIDER,
-      useFactory: (adapter: LlmProvider, config: Config): LlmProvider =>
-        new ResilientLlmProvider(adapter, {
+      provide: LLM_FALLBACK,
+      useFactory: (config: Config): LlmProvider | null => {
+        const name = config.get('LLM_FALLBACK_PROVIDER', { infer: true });
+        if (!name) return null;
+        const provider = createLlmProvider({
+          name,
+          model: config.get('LLM_FALLBACK_MODEL', { infer: true }) ?? '',
+          apiKey: config.get('LLM_FALLBACK_API_KEY', { infer: true }) ?? '',
           timeoutMs: config.get('LLM_TIMEOUT_MS', { infer: true }),
-          maxRetries: config.get('LLM_MAX_RETRIES', { infer: true }),
-          retryBaseMs: config.get('LLM_RETRY_BASE_MS', { infer: true }),
-        }),
-      inject: [LLM_ADAPTER, ConfigService],
+        });
+        new Logger('LlmModule').log(`Fallback: ${provider.name} (${provider.model})`);
+        return resilient(provider, config);
+      },
+      inject: [ConfigService],
+    },
+    {
+      provide: LLM_PROVIDER,
+      useFactory: (adapter: LlmProvider, fallback: LlmProvider | null, config: Config) => {
+        const primary = resilient(adapter, config);
+        return fallback ? new FallbackLlmProvider(primary, fallback) : primary;
+      },
+      inject: [LLM_ADAPTER, LLM_FALLBACK, ConfigService],
     },
     LlmCache, // response cache (Redis), shared by chat + extract
   ],
-  exports: [LLM_PROVIDER, LlmCache],
+  exports: [LLM_PROVIDER, LLM_FALLBACK, LlmCache],
 })
 export class LlmModule {}

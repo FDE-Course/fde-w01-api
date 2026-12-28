@@ -1,10 +1,12 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Redis } from 'ioredis';
+import { join } from 'node:path';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import { createPrisma } from '../src/db/prisma.service';
+import { PromptRegistry } from '../src/prompts/prompt-registry';
 import { TEST_DATABASE_URL, TEST_REDIS_URL } from './test-urls';
 
 type Override = { token: unknown; value: unknown };
@@ -28,6 +30,14 @@ export async function createTestApp(overrides?: Override | Override[]) {
   await app.init();
   return app;
 }
+
+/** Serves test/fixtures/prompts (triage v1 + v2), so tests don't depend on the real wording. */
+class FixtureRegistry extends PromptRegistry {
+  override onModuleInit(): void {
+    this.load(join(__dirname, 'fixtures', 'prompts'));
+  }
+}
+export const fixturePrompts = () => ({ token: PromptRegistry, value: new FixtureRegistry() });
 
 /** Password grant, form-encoded — exactly like a real OAuth2 client. */
 export async function login(app: INestApplication, username: string, password: string) {

@@ -1,6 +1,6 @@
 import type { Logger } from '@nestjs/common';
 import type { Response } from 'express';
-import type { StreamChunk } from '../llm/llm-provider.interface';
+import type { ModelRef, StreamChunk } from '../llm/llm-provider.interface';
 import { startSse, writeSseEvent } from './sse';
 
 const HEARTBEAT_MS = 15_000;
@@ -13,6 +13,7 @@ export interface StreamOutcome {
   tokens: number;
   usage?: Usage;
   cachedInputTokens?: number | null; // logged only, not part of the SSE protocol
+  fallback?: ModelRef; // set when the fallback model answered
   error?: string;
   attempts: number; // from ResilientLlmProvider
   latencyMs: number;
@@ -78,6 +79,7 @@ export async function pipeLlmStreamToSse(
       } else {
         out.usage = chunk.usage;
         out.cachedInputTokens = chunk.cachedInputTokens;
+        out.fallback = chunk.fallback;
         out.attempts = chunk.attempts ?? 1;
         const done = { usage: chunk.usage, latencyMs: Date.now() - started };
         await writeSseEvent(res, 'done', done, controller.signal);

@@ -23,8 +23,8 @@ export class ChatService {
     const body = {
       // ULID = sortable unique id (timestamp prefix) — nice for logs.
       id: `chat_${newId()}`,
-      provider: this.llm.name,
-      model: this.llm.model,
+      provider: result.provider,
+      model: result.model,
       content: result.content,
       usage: result.usage,
       latencyMs: result.latencyMs,
@@ -33,6 +33,7 @@ export class ChatService {
   }
 
   /** Metadata for the `start` event — HTTP/SSE details stay in the controller. */
+  // (sent before the first token, so it names the primary even if the fallback answers)
   streamMeta() {
     return { id: `chat_${newId()}`, provider: this.llm.name, model: this.llm.model };
   }

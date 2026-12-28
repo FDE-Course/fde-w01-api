@@ -1,0 +1,24 @@
+meta {
+  name: 15 Triage prompt versions
+  type: http
+  seq: 15
+}
+
+get {
+  url: {{baseUrl}}/triage/versions
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{access_token}}
+}
+
+docs {
+  The files in prompts/triage/, in order. Needs only `chat:read`.
+}
+
+assert {
+  res.status: eq 200
+  res.body: isArray
+}

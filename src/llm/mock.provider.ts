@@ -7,6 +7,7 @@ import type {
   LlmProvider,
   StreamChunk,
 } from './llm-provider.interface';
+import { UpstreamError } from './upstream.error';
 
 /** A fixed, VALID invoice (math checks out) — what the mock 'extracts' from any text. */
 export const MOCK_INVOICE = {
@@ -48,15 +49,21 @@ export class MockProvider implements LlmProvider {
   readonly model = 'mock-1';
 
   // Delay between streamed words — slow enough to SEE streaming in curl.
-  constructor(private readonly delayMs = 60) {}
+  // failMode (MOCK_FAIL_MODE) breaks the mock on purpose, to demo the fallback model.
+  constructor(
+    private readonly delayMs = 60,
+    private readonly failMode?: 'error' | 'invalid_json',
+  ) {}
 
   async chat(params: ChatParams): Promise<ChatResult> {
+    this.failIfAsked();
     const content = this.answerFor(params);
     return { content, usage: this.usageFor(params, content) };
   }
 
   // `async *` = async generator: we can `await` inside AND `yield` values out.
   async *stream(params: ChatParams): AsyncIterable<StreamChunk> {
+    this.failIfAsked();
     const content = this.answerFor(params);
     const words = content.split(' ');
     for (let i = 0; i < words.length; i++) {
@@ -77,9 +84,18 @@ export class MockProvider implements LlmProvider {
 
   // Same answer whatever the method: the mock has no API quirks to adapt to.
   async extract(params: ExtractParams): Promise<ExtractResult> {
-    const raw = JSON.stringify(params.schema.name === 'triage' ? MOCK_TRIAGE : MOCK_INVOICE);
+    this.failIfAsked();
+    const answer = JSON.stringify(params.schema.name === 'triage' ? MOCK_TRIAGE : MOCK_INVOICE);
+    const raw = this.failMode === 'invalid_json' ? answer.slice(0, -10) : answer; // cut off
     const inputTokens = params.messages.reduce((n, m) => n + m.content.split(/\s+/).length, 0);
     return { raw, usage: { inputTokens, outputTokens: Math.round(raw.length / 4) } }; // ~4 chars/token
+  }
+
+  /** Looks like a real outage: 503, so it is retried first and then falls back. */
+  private failIfAsked(): void {
+    if (this.failMode === 'error') {
+      throw new UpstreamError('upstream_error', this.name, { status: 503 });
+    }
   }
 
   private answerFor(params: ChatParams): string {

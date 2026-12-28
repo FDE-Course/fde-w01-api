@@ -49,6 +49,13 @@ export const envSchema = z
     LLM_MAX_RETRIES: z.coerce.number().int().min(0).max(10).default(3),
     LLM_RETRY_BASE_MS: z.coerce.number().int().positive().default(500),
 
+    // Week 2 — a second model for when the first one fails. Empty = no fallback.
+    LLM_FALLBACK_PROVIDER: optionalString.pipe(z.enum(LLM_PROVIDERS).optional()),
+    LLM_FALLBACK_MODEL: optionalString,
+    LLM_FALLBACK_API_KEY: optionalString,
+    // Breaks the PRIMARY mock on purpose, to demo the fallback. Not allowed in production.
+    MOCK_FAIL_MODE: optionalString.pipe(z.enum(['error', 'invalid_json']).optional()),
+
     // Day 3 — infrastructure. Both are REQUIRED: the API cannot run without them.
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     REDIS_URL: z.url({ protocol: /^rediss?$/ }),
@@ -67,20 +74,18 @@ export const envSchema = z
   // superRefine = cross-field rules. "API key is required" depends on ANOTHER
   // field's value, which a per-field validator cannot express.
   .superRefine((env, ctx) => {
-    if (env.LLM_PROVIDER === 'mock') return; // mock runs offline, no key needed
-    if (!env.LLM_API_KEY) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['LLM_API_KEY'],
-        message: `required when LLM_PROVIDER=${env.LLM_PROVIDER} (or set LLM_PROVIDER=mock to run offline)`,
-      });
+    for (const prefix of ['LLM', 'LLM_FALLBACK'] as const) {
+      const provider = env[`${prefix}_PROVIDER`];
+      if (!provider || provider === 'mock') continue; // mock runs offline, no key needed
+      for (const key of [`${prefix}_API_KEY`, `${prefix}_MODEL`] as const) {
+        if (env[key]) continue;
+        const hint = `required when ${prefix}_PROVIDER=${provider} (${prefix}_PROVIDER=mock runs offline)`;
+        ctx.addIssue({ code: 'custom', path: [key], message: hint });
+      }
     }
-    if (!env.LLM_MODEL) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['LLM_MODEL'],
-        message: `required when LLM_PROVIDER=${env.LLM_PROVIDER}`,
-      });
+    if (env.MOCK_FAIL_MODE && env.NODE_ENV === 'production') {
+      const message = 'is a demo switch, not allowed in production';
+      ctx.addIssue({ code: 'custom', path: ['MOCK_FAIL_MODE'], message });
     }
   });
 

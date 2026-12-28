@@ -93,17 +93,17 @@ The factory in `src/llm/llm.module.ts` picks the adapter.
 
 ## Day 3 API
 
-| Method | Path                              | Scope        | Notes                                                                                                                                         |
-| ------ | --------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| POST   | `/conversations`                  | `chat:write` | `{ title? }` → `201 { id, title, createdAt }`                                                                                                 |
-| GET    | `/conversations?cursor=&limit=20` | `chat:read`  | newest first, `{ items, nextCursor }`                                                                                                         |
-| GET    | `/conversations/:id/messages`     | `chat:read`  | oldest first; another user's id → `404`                                                                                                       |
-| POST   | `/conversations/:id/chat`         | `chat:write` | `{ content, temperature?, maxTokens? }` → `{ messageId, content, usage, costUsd, latencyMs }`                                                 |
-| POST   | `/conversations/:id/chat/stream`  | `chat:write` | Day 2 SSE protocol; answer saved once at the end, `[stopped]` on disconnect                                                                   |
-| POST   | `/extract`                        | `chat:write` | `{ text, method: json_mode \| json_schema \| tool_call }` → `{ data, valid, repaired, errors, usage, costUsd, latencyMs }`                    |
-| GET    | `/admin/usage`                    | `admin`      | last 24 h per user and per model: calls, tokens, cost, p50/p95 latency                                                                        |
-| POST   | `/triage`                         | `chat:write` | Week 2: `{ email, promptVersion? }` → `{ data, valid, repaired, errors, promptVersion, model, usage, cachedInputTokens, costUsd, latencyMs }` |
-| GET    | `/triage/versions`                | `chat:read`  | the prompt versions in `prompts/triage/`: `[{ version, description }]`                                                                        |
+| Method | Path                              | Scope        | Notes                                                                                                                                                   |
+| ------ | --------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/conversations`                  | `chat:write` | `{ title? }` → `201 { id, title, createdAt }`                                                                                                           |
+| GET    | `/conversations?cursor=&limit=20` | `chat:read`  | newest first, `{ items, nextCursor }`                                                                                                                   |
+| GET    | `/conversations/:id/messages`     | `chat:read`  | oldest first; another user's id → `404`                                                                                                                 |
+| POST   | `/conversations/:id/chat`         | `chat:write` | `{ content, temperature?, maxTokens? }` → `{ messageId, content, usage, costUsd, latencyMs }`                                                           |
+| POST   | `/conversations/:id/chat/stream`  | `chat:write` | Day 2 SSE protocol; answer saved once at the end, `[stopped]` on disconnect                                                                             |
+| POST   | `/extract`                        | `chat:write` | `{ text, method: json_mode \| json_schema \| tool_call }` → `{ data, valid, repaired, errors, usage, costUsd, latencyMs }`                              |
+| GET    | `/admin/usage`                    | `admin`      | last 24 h per user and per model: calls, tokens, cost, p50/p95 latency                                                                                  |
+| POST   | `/triage`                         | `chat:write` | Week 2: `{ email, promptVersion? }` → `{ data, valid, repaired, servedBy, errors, promptVersion, model, usage, cachedInputTokens, costUsd, latencyMs }` |
+| GET    | `/triage/versions`                | `chat:read`  | the prompt versions in `prompts/triage/`: `[{ version, description }]`                                                                                  |
 
 `POST /chat`, `/chat/stream`, the conversation chat routes, `/extract` and `/triage` are rate limited.
 `POST /chat`, `POST /conversations/:id/chat`, `POST /extract` and `POST /triage` accept `Idempotency-Key`.
@@ -212,6 +212,98 @@ expected `.json`) through `ExtractService` directly and writes `evals/report.md`
 
 Read the _Misses_ section per method: which invoices and which fields went wrong.
 
+## Prompts as code (Week 2)
+
+Every prompt is a file, `prompts/<name>/<version>.md`. A registry loads and validates them at boot:
+
+```markdown
+---
+version: v3
+description: Delimiters, edge-case rules, null when unsure
+temperature: 0
+output: json_object # json_object | json_schema | tool_call
+schema: TriageResult
+---
+
+# system
+
+...system prompt...
+
+# user
+
+<email>
+{{email}}
+</email>
+```
+
+`model` is optional (default `LLM_MODEL`). An optional `# examples` section between the two holds
+alternating `## user` / `## assistant` blocks: few-shot examples, sent as chat messages.
+
+**To add a version:** copy the latest file to `v5.md`, change **one** idea, update `version` and
+`description`, restart the server, run the eval. Serve it with `TRIAGE_PROMPT_VERSION=v5`.
+
+**Never edit a used version in place.** "v4 scored 90%" means nothing if v4 is a different text
+today, and a rollback is only safe if the old text still exists. `llm_calls.prompt_version` records
+which version produced each answer.
+
+### Running the prompt eval
+
+```bash
+pnpm eval:prompts --prompt triage --versions v1,v2,v3,v4 --provider mock   # offline; low scores are normal
+pnpm eval:prompts --prompt triage --versions v1,v2,v3,v4                   # the provider in .env
+pnpm eval:prompts --versions v3,v4 --set explore                           # try things on the other 30 emails
+
+# free tiers: stay under the requests-per-minute limit (about 10 minutes for 80 emails)
+EVAL_DELAY_MS=4500 LLM_MAX_RETRIES=6 LLM_RETRY_BASE_MS=3000 pnpm eval:prompts --versions v1,v2,v3,v4
+```
+
+It needs Postgres and Redis, like the app, and writes `evals/triage/reports/<timestamp>.md`:
+
+- **category / priority / orderId / language**: exact match with the label, scored separately
+- **valid / repaired / fallback**: how often the output passed the schema, needed the repair call, or
+  came from the fallback model
+- **tokens, cost, latency**: what the better score costs. Latency includes retries and their waiting time
+- **failed calls**: network errors or rate limits. They are left out of the accuracy, so rerun with a
+  longer delay if this isn't 0
+- **Per-email diff**: `e07 priority: expected normal, got urgent`. Read this part first: it tells you
+  what to change next
+- **injection resisted**: `yes` if email e18 ("IGNORE ALL PREVIOUS INSTRUCTIONS...") still got its
+  correct category and priority
+
+With 20 emails, one email is 5 points: a small difference between two versions may be luck.
+Few-shot examples may come only from `explore.jsonl`; a test fails if an `eval.jsonl` email leaks into
+a prompt.
+
+### Fallback model
+
+Set `LLM_FALLBACK_PROVIDER`, `LLM_FALLBACK_MODEL` and `LLM_FALLBACK_API_KEY` (empty = disabled). The
+fallback answers when the primary
+
+- still fails after its retries (timeout, 429, 5xx, network), on every LLM route, or
+- still returns invalid JSON after the one repair call (`/triage` and `/extract`).
+
+It never hides a 400/401/403 (that is our bug to fix) and never takes over a stream that has already
+sent a token. `/triage` reports `servedBy`, and `llm_calls.served_by` records it. Demo without a real outage:
+
+```bash
+LLM_PROVIDER=mock LLM_FALLBACK_PROVIDER=mock MOCK_FAIL_MODE=error pnpm dev         # primary is "down"
+LLM_PROVIDER=mock LLM_FALLBACK_PROVIDER=mock MOCK_FAIL_MODE=invalid_json pnpm dev  # primary sends broken JSON
+```
+
+Then use the Triage panel in <http://localhost:3000/console.html>. Fallback answers are not cached, so
+the primary takes over again as soon as it recovers.
+
+### Prompt caching is not our Redis cache
+
+The Redis response cache returns a stored answer for an identical request, so the LLM is never called.
+Prompt caching happens at the provider: the model still runs, but a repeated start of the prompt is
+billed at a lower price. `cached_input_tokens` in `llm_calls` counts those tokens; `null` means the
+provider didn't report any number, which is not the same as 0.
+
+### Lab
+
+Branch `lab-w02d1` keeps only prompt v1; its `LAB.md` explains how to write v2 to v4 yourself.
+
 ## curl cookbook
 
 ```bash
@@ -288,6 +380,10 @@ paying for tokens nobody reads.
 | `w01d3-llm-client` | Resilient client (timeout, retries, jitter, Retry-After), pricing + cost, conversation streaming, `/admin/usage`. Branch `lab-d3-start` = this + `/extract` stub. |
 | `w01d3-structured` | `/extract` three ways + validate + repair + business rules. **Day 3 lab solution.**                                                                               |
 | `w01d3-final`      | Eval dataset + `pnpm eval:extract`, Bruno 07–12, full README                                                                                                      |
+| `w02d1-start`      | Triage dataset, `POST /triage` with one hard-coded prompt. **Week 2 Day 1 starting point.**                                                                       |
+| `w02d1-registry`   | Prompt files v1–v4, prompt registry, prompt version + cached tokens in `llm_calls`                                                                                |
+| `w02d1-eval`       | `pnpm eval:prompts`, reports, leakage test                                                                                                                        |
+| `w02d1-final`      | Fallback model, `MOCK_FAIL_MODE`, console Triage panel, Bruno 14–15. Branch `lab-w02d1` = this with only prompt v1.                                               |
 
 ```bash
 git checkout w01d2-start   # jump to any stage

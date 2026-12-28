@@ -98,7 +98,8 @@ src/
   llm-calls/llm-call-log.ts  one llm_calls row per provider call; never throws
   conversations/             multi-turn API (repository, service, controller, dto)
   extract/                   /extract: invoice.schema.ts, prompts.ts, validate.ts, business-rules.ts,
-                             extract-calls.ts (ask → validate → repair, logged; shared with /triage), extract.service.ts (pipeline + cache)
+                             structured.types.ts, extract-calls.ts (ask → validate → repair → fallback,
+                             logged; shared with /triage), extract.service.ts (pipeline + cache)
   triage/                    /triage: definitions.md, triage.schema.ts, triage.service.ts (reuses ExtractCalls)
   prompts/                   prompt-file.ts (parse + validate), prompt-registry.ts (loads prompts/ at boot)
   admin/                     GET /admin/usage (percentile_cont)
@@ -111,6 +112,7 @@ src/
     upstream.error.ts          UpstreamError + toUpstreamError() (SDK errors → timeout|rate_limited|upstream_error)
     llm.module.ts              FACTORY: createLlmProvider(config) → LLM_ADAPTER; LLM_PROVIDER = resilient wrapper
     resilient-llm.ts           DECORATOR: timeout, retries (full jitter, Retry-After), attempts
+    fallback-llm.ts            DECORATOR: primary → fallback model; shouldFallBack()
     retry-policy.ts            isRetryable, backoffMs, parseRetryAfterMs
     openai-extract.ts          json_mode / json_schema / tool_call request fields
     llm-cache.ts               response cache (temperature 0 only), fails open
@@ -142,7 +144,7 @@ test/
   fakes.ts                   FlakyProvider + http429/400/503 UpstreamErrors
   *.e2e.spec.ts, migrator.spec.ts
 public/stream.html           tiny browser demo: login + streamed chat + Stop button
-bruno/                       requests 01-health … 13-triage, env "local"
+bruno/                       requests 01-health … 15-triage-versions, env "local"
 scripts/blocking-demo.sh     times /health while a blocking/non-blocking endpoint runs
 scripts/eval-prompts.ts       prompt eval CLI; logic in scripts/eval/ (args, run, score, report)
 scripts/eval-extract.ts      extraction eval (calls ExtractService directly)
@@ -167,9 +169,10 @@ Keep each source file small (≤ ~150 lines; split by responsibility when a file
 | POST   | `/conversations` · GET `/conversations` · GET `/conversations/:id/messages` | Bearer + `chat:write` / `chat:read` | create `{title?}` → 201; list newest first `?cursor&limit`; messages oldest first; another user's id → **404**                                                                                          |
 | POST   | `/conversations/:id/chat` (`/stream`)                                       | Bearer + `chat:write`               | `{content, temperature?, maxTokens?}` → `{messageId, userMessageId, content, usage, costUsd, latencyMs}`; stream saves once at end, `[stopped]` on disconnect                                           |
 | POST   | `/extract`                                                                  | Bearer + `chat:write`               | `{text, method}` → `{data, valid, method, repaired, errors, usage, costUsd, latencyMs}`                                                                                                                 |
-| POST   | `/triage`                                                                   | Bearer + `chat:write`               | `{email, promptVersion?}` → `{data, valid, repaired, errors, promptVersion, model, usage, cachedInputTokens, costUsd, latencyMs}`; unknown version → 400 `unknown_prompt_version`                       |
+| POST   | `/triage`                                                                   | Bearer + `chat:write`               | `{email, promptVersion?}` → `{data, valid, repaired, servedBy, errors, promptVersion, model, usage, cachedInputTokens, costUsd, latencyMs}`; unknown version → 400 `unknown_prompt_version`             |
 | GET    | `/triage/versions`                                                          | Bearer + `chat:read`                | `[{version, description}]`                                                                                                                                                                              |
 | GET    | `/admin/usage`                                                              | Bearer + `admin`                    | last 24 h `{windowHours, byUser, byModel}` with p50/p95 latency                                                                                                                                         |
+| GET    | `/dev/triage-samples`                                                       | none, **non-prod only**             | `explore.jsonl` emails for the console                                                                                                                                                                  |
 | GET    | `/pitfalls/*`                                                               | none, **non-prod only**             | event-loop blocking demo; 404 when `NODE_ENV=production`                                                                                                                                                |
 | GET    | `/stream.html`                                                              | none                                | static demo page from `public/`                                                                                                                                                                         |
 
@@ -272,6 +275,11 @@ Inside an SSE stream (headers already sent) errors become `event: error` with th
 - **LLM tokens:** `LLM_ADAPTER` = raw adapter, `LLM_PROVIDER` = `ResilientLlmProvider(adapter)`.
   SDK `maxRetries: 0`. Retry 429/5xx/network only; streams only before the first token; our timeout
   is not retried. Tests override `LLM_ADAPTER` to exercise retries, `LLM_PROVIDER` to bypass them.
+- **Fallback:** `LLM_FALLBACK` = second provider or `null`. When set, `LLM_PROVIDER` =
+  `FallbackLlmProvider(resilient primary, resilient fallback)`. Switches on timeout/429/5xx/network, never on
+  400/401/403, never after a stream's first token. `ExtractCalls` also uses it when output is still
+  invalid after the repair. Never cache a fallback answer.
+- **`MOCK_FAIL_MODE`** breaks the primary mock only; env validation refuses it in production.
 - **Cache** only at `temperature === 0` (extract always) — never streams.
 - **Extract:** parse → Zod → at most ONE repair call → business rules (reported, not repaired).
   Provider 400 → 422 `method_not_supported`. Anthropic uses tool use for all three methods.
@@ -310,7 +318,7 @@ Inside an SSE stream (headers already sent) errors become `event: error` with th
   at import time.
 - Never `return` from `beforeEach` (e.g. `beforeEach(() => spy.mockClear())`): Vitest treats a
   returned function as a teardown hook and calls it.
-- Current count: 73 tests in 17 files. Add a test with every behaviour change.
+- Current count: 83 tests in 19 files. Add a test with every behaviour change.
 
 ## 9. Git workflow & tags (the class depends on these)
 
@@ -331,9 +339,10 @@ Inside an SSE stream (headers already sent) errors become `event: error` with th
 | `w02d1-start`      | triage dataset, `/triage` with one hard-coded v1 prompt                                 |
 | `w02d1-registry`   | `prompts/triage/` v1–v4, prompt registry, prompt version + cached tokens in `llm_calls` |
 | `w02d1-eval`       | `pnpm eval:prompts`, reports, leakage test                                              |
+| `w02d1-final`      | fallback model, `MOCK_FAIL_MODE`, console Triage panel, Bruno 14–15                     |
 
 Branches: `lab-start` = `w01d2-providers`; `lab-d3-start` = `w01d3-llm-client` + `/extract` stub
-(json_mode only, `TODO(lab)` markers, `.todo` tests).
+(json_mode only, `TODO(lab)` markers, `.todo` tests); `lab-w02d1` = `w02d1-final` with only prompt v1 + `LAB.md`.
 
 - Every tag must build and pass its tests from a clean clone.
 - Don't rewrite history below `w01d3-final` or move tags without being asked (students check them out).

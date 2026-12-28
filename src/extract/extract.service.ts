@@ -1,11 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { LlmCache } from '../llm/llm-cache';
 import { LLM_PROVIDER, type ExtractMethod, type LlmProvider } from '../llm/llm-provider.interface';
-import { computeCostUsd } from '../llm/pricing';
 import { checkInvoiceRules } from './business-rules';
-import { EXTRACT_MAX_TOKENS, ExtractCalls, type Usage } from './extract-calls';
+import { ExtractCalls } from './extract-calls';
 import { INVOICE_SCHEMA, INVOICE_TARGET, type Invoice } from './invoice.schema';
 import { extractionMessages } from './prompts';
+import { EXTRACT_MAX_TOKENS, type Usage } from './structured.types';
 
 export interface ExtractResponse {
   data: Invoice | null;
@@ -71,7 +71,7 @@ export class ExtractService {
     }
 
     // Steps 1–3 live in ExtractCalls because /triage needs exactly the same ones.
-    const { check, usage, repaired } = await this.calls.callWithRepair({
+    const { check, usage, repaired, costUsd, servedBy } = await this.calls.callWithRepair({
       target: INVOICE_TARGET,
       messages,
       method,
@@ -85,10 +85,11 @@ export class ExtractService {
       repaired,
       errors: check.ok ? checkInvoiceRules(check.data) : check.errors,
       usage,
-      costUsd: computeCostUsd(this.llm.model, usage),
+      costUsd,
       latencyMs: Date.now() - started,
     };
-    if (cacheKey && body.valid) await this.cache.set(cacheKey, body);
+    // Never cache a fallback answer: it would outlive the primary's outage.
+    if (cacheKey && body.valid && servedBy === 'primary') await this.cache.set(cacheKey, body);
     return { body, cached: false };
   }
 }

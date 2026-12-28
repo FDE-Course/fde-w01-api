@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { toJsonSchema } from '../common/json-schema';
-import type { StructuredTarget } from '../extract/extract-calls';
+import type { StructuredTarget } from '../extract/structured.types';
 
 // What each value MEANS is written down in definitions.md.
 export const Category = z.enum([

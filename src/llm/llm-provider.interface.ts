@@ -25,6 +25,12 @@ export interface ChatParams {
   signal?: AbortSignal;
 }
 
+/** Which provider + model answered. Only set (as `fallback`) when it was NOT the primary. */
+export interface ModelRef {
+  provider: string;
+  model: string;
+}
+
 export interface ChatResult {
   content: string;
   usage: { inputTokens: number; outputTokens: number };
@@ -33,6 +39,7 @@ export interface ChatResult {
   // null/undefined = the provider didn't report it. Never guess a 0.
   cachedInputTokens?: number | null;
   attempts?: number; // filled in by ResilientLlmProvider (1 = no retry needed)
+  fallback?: ModelRef; // set by FallbackLlmProvider
 }
 
 // A stream is a sequence of `token` chunks followed by exactly one `done`.
@@ -44,6 +51,7 @@ export type StreamChunk =
       usage: { inputTokens: number; outputTokens: number };
       cachedInputTokens?: number | null;
       attempts?: number;
+      fallback?: ModelRef;
     };
 
 /**
@@ -70,6 +78,7 @@ export interface ExtractResult {
   usage: { inputTokens: number; outputTokens: number };
   cachedInputTokens?: number | null;
   attempts?: number;
+  fallback?: ModelRef; // set by FallbackLlmProvider
 }
 
 export interface LlmProvider {
@@ -91,7 +100,10 @@ export const LLM_PROVIDER = Symbol('LLM_PROVIDER');
 /**
  * DI token for the RAW vendor adapter (built by the factory). Only
  * ResilientLlmProvider injects it; everyone else uses LLM_PROVIDER, which is
- * the adapter wrapped with timeout + retries. Tests override LLM_ADAPTER with
+ * the adapter wrapped with timeout + retries (+ fallback). Tests override LLM_ADAPTER with
  * a flaky fake to exercise the retry logic end to end.
  */
 export const LLM_ADAPTER = Symbol('LLM_ADAPTER');
+
+/** DI token for the second provider (LLM_FALLBACK_*), or null when none is configured. */
+export const LLM_FALLBACK = Symbol('LLM_FALLBACK');

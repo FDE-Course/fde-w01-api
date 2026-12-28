@@ -97,7 +97,18 @@
   </section>
 
   <section>
-    <h2>5 · Rate limit burst</h2>
+    <h2>5 · Triage <span class="muted">(Week 2 — prompt versions)</span></h2>
+    <div class="row">
+      <select id="triageSample" style="flex:1; min-width:0" onchange="$('triageEmail').value = this.value"></select>
+      <select id="triageVersion" title="prompt version"></select>
+    </div>
+    <textarea id="triageEmail" rows="6" placeholder="Log in to load sample emails, or paste your own"></textarea>
+    <div class="row"><button onclick="triage()">Send</button> <span id="triageMeta" class="muted"></span></div>
+    <pre id="triageOut"></pre>
+  </section>
+
+  <section>
+    <h2>6 · Rate limit burst</h2>
     <div class="row">
       <input id="burstN" type="number" value="25" min="1" max="100" style="width:4em"> requests
       <button onclick="burst()">Fire</button>
@@ -108,7 +119,7 @@
   </section>
 
   <section>
-    <h2>6 · Admin</h2>
+    <h2>7 · Admin</h2>
     <button onclick="usage()">GET /admin/usage</button> <span class="muted">admin scope only (others → 403)</span>
     <pre id="usageOut"></pre>
   </section>
@@ -154,7 +165,7 @@ function sourceOf(res, path, isSse) {
   if (LLM_PATH.test(path)) return ['llm', 'LLM CALL'];
   return ['none', '— no LLM'];
 }
-const LLM_PATH = /^\/(chat|extract)|\/chat(\/stream)?$/;
+const LLM_PATH = /^\/(chat|extract|triage$)|\/chat(\/stream)?$/;
 
 /** fetch + log one row: status, latency and the Day 3 headers. Returns {res, body}. */
 async function api(method, path, body, extraHeaders = {}) {
@@ -222,7 +233,7 @@ async function login() {
     grant_type: 'password', username: $('user').value, password: $('pass').value }));
   token = res.ok ? body.access_token : undefined;
   $('who').textContent = res.ok ? `✔ ${$('user').value}: ${body.scope}` : `✘ ${body.error}`;
-  if (res.ok) listConversations();
+  if (res.ok) { listConversations(); loadTriage(); }
 }
 
 async function createConversation() {
@@ -323,6 +334,29 @@ async function extract() {
   const headers = $('idem').value ? { 'Idempotency-Key': $('idem').value } : {};
   const { res, body } = await api('POST', '/extract', { text: $('invoice').value, method: $('method').value }, headers);
   show('extractOut', `${sourceLine(res)}\n\n${JSON.stringify(body, null, 2)}`);
+}
+
+/** Fills both pickers once, after login. The samples route is dev-only: in production it is a 404. */
+async function loadTriage() {
+  if ($('triageVersion').length) return;
+  const versions = await api('GET', '/triage/versions');
+  if (!versions.res.ok) return;
+  for (const v of versions.body) $('triageVersion').add(new Option(`${v.version} · ${v.description}`, v.version));
+  $('triageVersion').selectedIndex = $('triageVersion').length - 1; // newest
+  const samples = await api('GET', '/dev/triage-samples');
+  if (!samples.res.ok) return;
+  for (const s of samples.body) $('triageSample').add(new Option(`${s.id} · ${s.email.slice(0, 50)}`, s.email));
+  $('triageEmail').value = $('triageSample').value;
+}
+
+async function triage() {
+  const { res, body } = await api('POST', '/triage',
+    { email: $('triageEmail').value, promptVersion: $('triageVersion').value || undefined });
+  if (!res.ok) { $('triageMeta').textContent = ''; return show('triageOut', body); }
+  const { data, errors, valid, repaired, servedBy, promptVersion, model, usage, cachedInputTokens, costUsd } = body;
+  $('triageMeta').textContent = `${promptVersion} · servedBy: ${servedBy} (${model}) · valid: ${valid} · repaired: ${repaired}`;
+  show('triageOut', `${sourceLine(res)}\n\n${JSON.stringify(valid ? data : { data, errors }, null, 2)}\n\n` +
+    `tokens ${usage.inputTokens}→${usage.outputTokens} · cached input ${cachedInputTokens ?? 'n/a'} · $${costUsd ?? '?'}`);
 }
 
 async function burst() {

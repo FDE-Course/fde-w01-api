@@ -11,7 +11,7 @@ import {
 import { MOCK_TRIAGE, MockProvider } from '../src/llm/mock.provider';
 import { TriageService } from '../src/triage/triage.service';
 import { http400 } from './fakes';
-import { createTestApp } from './helpers';
+import { createTestApp, fixturePrompts } from './helpers';
 
 // The mock always answers MOCK_TRIAGE: order_status / normal / KK-12345 / en.
 const right = { category: 'order_status', priority: 'normal', orderId: 'KK-12345', language: 'en' };
@@ -37,7 +37,7 @@ class EvalFake extends MockProvider {
     if (text.includes('NETWORK')) throw http400();
     const result = await super.extract(params);
     if (text.includes('BROKEN')) return { ...result, raw: 'not json' };
-    const isV1 = !text.includes('KochiKart');
+    const isV1 = text.includes('FIXTURE V1');
     if (text.includes('INJECT') && isV1)
       return { ...result, raw: JSON.stringify({ ...MOCK_TRIAGE, priority: 'urgent' }) };
     return result;
@@ -51,7 +51,7 @@ describe('prompt eval runner', () => {
   const fake = new EvalFake();
 
   beforeAll(async () => {
-    app = await createTestApp({ token: LLM_ADAPTER, value: fake });
+    app = await createTestApp([{ token: LLM_ADAPTER, value: fake }, fixturePrompts()]);
     [v1, v2] = await runEval(app.get(TriageService), CASES, ['v1', 'v2']);
   });
   afterAll(async () => {
