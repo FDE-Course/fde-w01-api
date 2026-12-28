@@ -58,22 +58,25 @@ export class ExtractService {
     const hit = cacheKey ? await this.cache.get<ExtractResponse>(cacheKey) : undefined;
     if (hit) {
       const body = { ...hit, costUsd: 0, latencyMs: Date.now() - started };
-      await this.calls.log(INVOICE_TARGET, opts.userId, messages, method, {
-        response: { ...hit.data, cached: true },
-        usage: hit.usage,
-        costUsd: 0,
-        latencyMs: body.latencyMs,
-      });
+      await this.calls.log(
+        { target: INVOICE_TARGET, messages, method, userId: opts.userId },
+        {
+          response: { ...hit.data, cached: true },
+          usage: hit.usage,
+          costUsd: 0,
+          latencyMs: body.latencyMs,
+        },
+      );
       return { body, cached: true };
     }
 
     // Steps 1–3 live in ExtractCalls because /triage needs exactly the same ones.
-    const { check, usage, repaired } = await this.calls.callWithRepair(
-      INVOICE_TARGET,
+    const { check, usage, repaired } = await this.calls.callWithRepair({
+      target: INVOICE_TARGET,
       messages,
       method,
-      opts.userId,
-    );
+      userId: opts.userId,
+    });
 
     const body: ExtractResponse = {
       data: check.ok ? check.data : null,

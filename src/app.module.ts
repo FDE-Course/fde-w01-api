@@ -11,6 +11,7 @@ import { HealthController } from './health/health.controller';
 import { LlmCallsModule } from './llm-calls/llm-calls.module';
 import { LlmModule } from './llm/llm.module';
 import { PitfallsController } from './pitfalls/pitfalls.controller';
+import { PromptsModule } from './prompts/prompts.module';
 import { RateLimitModule } from './rate-limit/rate-limit.module';
 import { RedisModule } from './redis/redis.module';
 import { TriageModule } from './triage/triage.module';
@@ -33,6 +34,7 @@ import { TriageModule } from './triage/triage.module';
     RedisModule,
     LlmModule,
     LlmCallsModule,
+    PromptsModule,
     RateLimitModule,
     AuthModule,
     ChatModule,

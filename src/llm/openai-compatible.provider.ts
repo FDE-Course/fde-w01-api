@@ -59,6 +59,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
           inputTokens: res.usage?.prompt_tokens ?? 0,
           outputTokens: res.usage?.completion_tokens ?? 0,
         },
+        cachedInputTokens: cachedTokens(res.usage),
       };
     } catch (err) {
       throw toUpstreamError(err, this.name, OpenAI); // vendor error -> our error
@@ -76,6 +77,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
 
       let chunks = 0;
       let usage: { inputTokens: number; outputTokens: number } | undefined;
+      let cachedInputTokens: number | null = null;
       for await (const chunk of stream) {
         const text = chunk.choices[0]?.delta?.content;
         if (text) {
@@ -87,11 +89,16 @@ export class OpenAiCompatibleProvider implements LlmProvider {
             inputTokens: chunk.usage.prompt_tokens,
             outputTokens: chunk.usage.completion_tokens,
           };
+          cachedInputTokens = cachedTokens(chunk.usage);
         }
       }
       // Some "compatible" providers ignore include_usage. Fall back to counting
       // chunks — approximate (a chunk is often, not always, one token).
-      yield { type: 'done', usage: usage ?? { inputTokens: 0, outputTokens: chunks } };
+      yield {
+        type: 'done',
+        usage: usage ?? { inputTokens: 0, outputTokens: chunks },
+        cachedInputTokens,
+      };
     } catch (err) {
       throw toUpstreamError(err, this.name, OpenAI);
     }
@@ -99,11 +106,11 @@ export class OpenAiCompatibleProvider implements LlmProvider {
 
   async extract(params: ExtractParams): Promise<ExtractResult> {
     try {
-      // temperature 0: we want the most likely reading of the invoice, not creativity.
       const base = this.body({
         messages: params.messages,
-        temperature: 0,
+        temperature: params.temperature ?? 0,
         maxTokens: params.maxTokens,
+        model: params.model,
       });
       const res = await this.client.chat.completions.create(
         { ...base, ...extractRequestFields(params) },
@@ -115,6 +122,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
           inputTokens: res.usage?.prompt_tokens ?? 0,
           outputTokens: res.usage?.completion_tokens ?? 0,
         },
+        cachedInputTokens: cachedTokens(res.usage),
       };
     } catch (err) {
       throw toUpstreamError(err, this.name, OpenAI);
@@ -127,9 +135,13 @@ export class OpenAiCompatibleProvider implements LlmProvider {
    * `max_tokens` (renamed `max_completion_tokens`) and any non-default
    * `temperature`, so for `openai` we send the new name and skip temperature.
    */
-  private body(params: ChatParams) {
-    const base = { model: this.model, messages: params.messages };
+  private body(params: ChatParams & { model?: string }) {
+    const base = { model: params.model ?? this.model, messages: params.messages };
     if (this.name === 'openai') return { ...base, max_completion_tokens: params.maxTokens };
     return { ...base, max_tokens: params.maxTokens, temperature: params.temperature };
   }
 }
+
+/** Already INCLUDED in prompt_tokens. Not every "compatible" vendor reports it → null. */
+const cachedTokens = (usage?: OpenAI.CompletionUsage | null): number | null =>
+  usage?.prompt_tokens_details?.cached_tokens ?? null;

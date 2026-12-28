@@ -1,8 +1,8 @@
 generator client {
-  provider     = "prisma-client"
-  output       = "../src/generated/prisma"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  importFileExtension = ""
   moduleFormat        = "cjs"
-  importFileExtension = "" // extensionless imports: resolvable by tsc, Vitest and swc-node
 }
 
 datasource db {
@@ -22,24 +22,28 @@ model conversations {
 }
 
 model llm_calls {
-  id              String         @id @db.Char(26)
-  user_id         String?        @db.Char(26)
-  conversation_id String?        @db.Char(26)
-  kind            String
-  provider        String
-  model           String
-  request         Json
-  response        Json?
-  status          String
-  error           String?
-  input_tokens    Int?
-  output_tokens   Int?
-  cost_usd        Decimal?       @db.Decimal(12, 6)
-  latency_ms      Int?
-  attempts        Int            @default(1)
-  created_at      DateTime       @default(now()) @db.Timestamptz(6)
-  conversations   conversations? @relation(fields: [conversation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  users           users?         @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  id                  String         @id @db.Char(26)
+  user_id             String?        @db.Char(26)
+  conversation_id     String?        @db.Char(26)
+  kind                String
+  provider            String
+  model               String
+  request             Json
+  response            Json?
+  status              String
+  error               String?
+  input_tokens        Int?
+  output_tokens       Int?
+  cost_usd            Decimal?       @db.Decimal(12, 6)
+  latency_ms          Int?
+  attempts            Int            @default(1)
+  created_at          DateTime       @default(now()) @db.Timestamptz(6)
+  prompt_name         String?
+  prompt_version      String?
+  cached_input_tokens Int?
+  served_by           String?
+  conversations       conversations? @relation(fields: [conversation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users               users?         @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([user_id, created_at(sort: Desc)])
 }

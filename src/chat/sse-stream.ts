@@ -12,6 +12,7 @@ export interface StreamOutcome {
   text: string; // everything sent to the client so far (for partial saves)
   tokens: number;
   usage?: Usage;
+  cachedInputTokens?: number | null; // logged only, not part of the SSE protocol
   error?: string;
   attempts: number; // from ResilientLlmProvider
   latencyMs: number;
@@ -76,6 +77,7 @@ export async function pipeLlmStreamToSse(
         await writeSseEvent(res, 'token', { text: chunk.text }, controller.signal);
       } else {
         out.usage = chunk.usage;
+        out.cachedInputTokens = chunk.cachedInputTokens;
         out.attempts = chunk.attempts ?? 1;
         const done = { usage: chunk.usage, latencyMs: Date.now() - started };
         await writeSseEvent(res, 'done', done, controller.signal);

@@ -17,6 +17,8 @@ export interface LlmCallEntry {
   status: LlmCallStatus;
   error?: string;
   usage?: { inputTokens: number; outputTokens: number };
+  cachedInputTokens?: number | null; // null = the provider didn't report it
+  prompt?: { name: string; version: string }; // set for prompts from the registry
   costUsd?: number | null;
   latencyMs: number;
   attempts?: number;
@@ -52,6 +54,9 @@ export class LlmCallLog {
           error: entry.error,
           input_tokens: entry.usage?.inputTokens,
           output_tokens: entry.usage?.outputTokens,
+          cached_input_tokens: entry.cachedInputTokens,
+          prompt_name: entry.prompt?.name,
+          prompt_version: entry.prompt?.version,
           cost_usd: entry.costUsd ?? undefined,
           latency_ms: Math.round(entry.latencyMs),
           attempts: entry.attempts ?? 1,

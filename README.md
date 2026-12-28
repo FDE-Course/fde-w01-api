@@ -93,16 +93,17 @@ The factory in `src/llm/llm.module.ts` picks the adapter.
 
 ## Day 3 API
 
-| Method | Path                              | Scope        | Notes                                                                                                                      |
-| ------ | --------------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| POST   | `/conversations`                  | `chat:write` | `{ title? }` → `201 { id, title, createdAt }`                                                                              |
-| GET    | `/conversations?cursor=&limit=20` | `chat:read`  | newest first, `{ items, nextCursor }`                                                                                      |
-| GET    | `/conversations/:id/messages`     | `chat:read`  | oldest first; another user's id → `404`                                                                                    |
-| POST   | `/conversations/:id/chat`         | `chat:write` | `{ content, temperature?, maxTokens? }` → `{ messageId, content, usage, costUsd, latencyMs }`                              |
-| POST   | `/conversations/:id/chat/stream`  | `chat:write` | Day 2 SSE protocol; answer saved once at the end, `[stopped]` on disconnect                                                |
-| POST   | `/extract`                        | `chat:write` | `{ text, method: json_mode \| json_schema \| tool_call }` → `{ data, valid, repaired, errors, usage, costUsd, latencyMs }` |
-| GET    | `/admin/usage`                    | `admin`      | last 24 h per user and per model: calls, tokens, cost, p50/p95 latency                                                     |
-| POST   | `/triage`                         | `chat:write` | Week 2: `{ email }` → `{ data, valid, repaired, errors, model, usage, costUsd, latencyMs }`                                |
+| Method | Path                              | Scope        | Notes                                                                                                                                         |
+| ------ | --------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/conversations`                  | `chat:write` | `{ title? }` → `201 { id, title, createdAt }`                                                                                                 |
+| GET    | `/conversations?cursor=&limit=20` | `chat:read`  | newest first, `{ items, nextCursor }`                                                                                                         |
+| GET    | `/conversations/:id/messages`     | `chat:read`  | oldest first; another user's id → `404`                                                                                                       |
+| POST   | `/conversations/:id/chat`         | `chat:write` | `{ content, temperature?, maxTokens? }` → `{ messageId, content, usage, costUsd, latencyMs }`                                                 |
+| POST   | `/conversations/:id/chat/stream`  | `chat:write` | Day 2 SSE protocol; answer saved once at the end, `[stopped]` on disconnect                                                                   |
+| POST   | `/extract`                        | `chat:write` | `{ text, method: json_mode \| json_schema \| tool_call }` → `{ data, valid, repaired, errors, usage, costUsd, latencyMs }`                    |
+| GET    | `/admin/usage`                    | `admin`      | last 24 h per user and per model: calls, tokens, cost, p50/p95 latency                                                                        |
+| POST   | `/triage`                         | `chat:write` | Week 2: `{ email, promptVersion? }` → `{ data, valid, repaired, errors, promptVersion, model, usage, cachedInputTokens, costUsd, latencyMs }` |
+| GET    | `/triage/versions`                | `chat:read`  | the prompt versions in `prompts/triage/`: `[{ version, description }]`                                                                        |
 
 `POST /chat`, `/chat/stream`, the conversation chat routes, `/extract` and `/triage` are rate limited.
 `POST /chat`, `POST /conversations/:id/chat`, `POST /extract` and `POST /triage` accept `Idempotency-Key`.
@@ -154,6 +155,10 @@ erDiagram
         jsonb response
         text status "ok | error | aborted"
         int input_tokens
+        int cached_input_tokens "null = not reported"
+        text prompt_name
+        text prompt_version
+        text served_by "primary | fallback"
         int output_tokens
         numeric cost_usd
         int latency_ms

@@ -43,6 +43,7 @@ export class AnthropicProvider implements LlmProvider {
       return {
         content,
         usage: { inputTokens: msg.usage.input_tokens, outputTokens: msg.usage.output_tokens },
+        cachedInputTokens: msg.usage.cache_read_input_tokens, // NOT part of input_tokens here
       };
     } catch (err) {
       throw toUpstreamError(err, this.name, Anthropic);
@@ -63,6 +64,7 @@ export class AnthropicProvider implements LlmProvider {
       yield {
         type: 'done',
         usage: { inputTokens: final.usage.input_tokens, outputTokens: final.usage.output_tokens },
+        cachedInputTokens: final.usage.cache_read_input_tokens,
       };
     } catch (err) {
       throw toUpstreamError(err, this.name, Anthropic);
@@ -80,7 +82,12 @@ export class AnthropicProvider implements LlmProvider {
     try {
       const msg = await this.client.messages.create(
         {
-          ...this.body({ messages: params.messages, temperature: 0, maxTokens: params.maxTokens }),
+          ...this.body({
+            messages: params.messages,
+            temperature: params.temperature ?? 0,
+            maxTokens: params.maxTokens,
+            model: params.model,
+          }),
           tools: [
             {
               name,
@@ -96,6 +103,7 @@ export class AnthropicProvider implements LlmProvider {
       return {
         raw: toolUse ? JSON.stringify(toolUse.input) : '',
         usage: { inputTokens: msg.usage.input_tokens, outputTokens: msg.usage.output_tokens },
+        cachedInputTokens: msg.usage.cache_read_input_tokens, // NOT part of input_tokens here
       };
     } catch (err) {
       throw toUpstreamError(err, this.name, Anthropic);
@@ -107,7 +115,7 @@ export class AnthropicProvider implements LlmProvider {
    * NOTE: we deliberately do NOT forward `temperature` — current Claude models
    * reject non-default sampling parameters. Another quirk the adapter absorbs.
    */
-  private body(params: ChatParams) {
+  private body(params: ChatParams & { model?: string }) {
     // Anthropic takes the system prompt separately, so pull system messages out.
     const system = params.messages
       .filter((m) => m.role === 'system')
@@ -118,7 +126,7 @@ export class AnthropicProvider implements LlmProvider {
       .map((m) => ({ role: m.role, content: m.content }));
 
     return {
-      model: this.model,
+      model: params.model ?? this.model,
       max_tokens: params.maxTokens,
       messages,
       ...(system ? { system } : {}),

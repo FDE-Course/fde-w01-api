@@ -28,6 +28,10 @@ export interface ChatParams {
 export interface ChatResult {
   content: string;
   usage: { inputTokens: number; outputTokens: number };
+  // PROMPT CACHING: the provider recognised the start of our prompt and charged less
+  // for those tokens. Not our Redis cache, which skips the call completely.
+  // null/undefined = the provider didn't report it. Never guess a 0.
+  cachedInputTokens?: number | null;
   attempts?: number; // filled in by ResilientLlmProvider (1 = no retry needed)
 }
 
@@ -35,7 +39,12 @@ export interface ChatResult {
 // A discriminated union (`type` field) lets TypeScript narrow each case in a switch.
 export type StreamChunk =
   | { type: 'token'; text: string }
-  | { type: 'done'; usage: { inputTokens: number; outputTokens: number }; attempts?: number };
+  | {
+      type: 'done';
+      usage: { inputTokens: number; outputTokens: number };
+      cachedInputTokens?: number | null;
+      attempts?: number;
+    };
 
 /**
  * STRUCTURED OUTPUT: three ways to ask a model for JSON (the Day 3 lab).
@@ -51,12 +60,15 @@ export interface ExtractParams {
   method: ExtractMethod;
   schema: { name: string; description: string; jsonSchema: Record<string, unknown> };
   maxTokens: number;
+  temperature?: number; // default 0: the most likely reading, not creativity
+  model?: string; // overrides the provider's default model for this call
   signal?: AbortSignal;
 }
 
 export interface ExtractResult {
   raw: string; // the JSON TEXT the model produced — validating it is the caller's job
   usage: { inputTokens: number; outputTokens: number };
+  cachedInputTokens?: number | null;
   attempts?: number;
 }
 

@@ -75,6 +75,7 @@ export class CompletionService {
         response: { content: result.content },
         status: 'ok',
         usage: result.usage,
+        cachedInputTokens: result.cachedInputTokens,
         costUsd,
         latencyMs,
         attempts: result.attempts,
@@ -107,6 +108,7 @@ export class CompletionService {
       status: outcome.status,
       error: outcome.error,
       usage: outcome.usage,
+      cachedInputTokens: outcome.cachedInputTokens,
       // Aborted streams have no final usage; tokens already generated were
       // still billed — an honest log would estimate them (Week 2: tokenizers).
       costUsd: outcome.usage ? computeCostUsd(this.llm.model, outcome.usage) : null,

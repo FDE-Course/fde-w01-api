@@ -13,11 +13,13 @@ import { createTestApp, login, testPrisma } from './helpers';
 class ScriptedTriage extends MockProvider {
   seen: ExtractParams[] = [];
   script: string[] = [];
+  cachedInputTokens?: number;
   override async extract(params: ExtractParams): Promise<ExtractResult> {
     this.seen.push(params);
     const raw = this.script.shift();
     if (raw === undefined) return super.extract(params);
-    return { raw, usage: { inputTokens: 100, outputTokens: 50 } };
+    const usage = { inputTokens: 100, outputTokens: 50 };
+    return { raw, usage, cachedInputTokens: this.cachedInputTokens };
   }
 }
 
@@ -26,8 +28,11 @@ describe('POST /triage', () => {
   let token: string;
   const fake = new ScriptedTriage();
   let n = 0; // unique email per test → no cache hits between tests
-  const triage = (email = `Where is my order? (${n++})`, as = token) =>
-    request(app.getHttpServer()).post('/triage').auth(as, { type: 'bearer' }).send({ email });
+  const triage = (email = `Where is my order? (${n++})`, as = token, promptVersion?: string) =>
+    request(app.getHttpServer())
+      .post('/triage')
+      .auth(as, { type: 'bearer' })
+      .send({ email, promptVersion });
 
   beforeAll(async () => {
     app = await createTestApp({ token: LLM_ADAPTER, value: fake });
@@ -47,6 +52,8 @@ describe('POST /triage', () => {
       repaired: false,
       errors: [],
       model: 'mock-1',
+      promptVersion: 'v4', // TRIAGE_PROMPT_VERSION default
+      cachedInputTokens: null, // the mock doesn't report it: null, not 0
     });
     expect(fake.seen).toHaveLength(1);
     expect(fake.seen[0].schema.name).toBe('triage');
@@ -80,17 +87,56 @@ describe('POST /triage', () => {
     expect(fake.seen).toHaveLength(0);
   });
 
-  it("writes an llm_calls row with kind 'triage'", async () => {
+  it('promptVersion picks the prompt AND the output method; versions never share a cache entry', async () => {
+    fake.seen = [];
+    const v1 = await triage('same email', token, 'v1');
+    const v4 = await triage('same email', token, 'v4');
+    expect([v1.body.promptVersion, v4.body.promptVersion]).toEqual(['v1', 'v4']);
+    expect(v4.headers['x-cache']).toBe('MISS');
+    expect(fake.seen.map((p) => p.method)).toEqual(['json_mode', 'json_schema']);
+    expect(fake.seen.map((p) => p.messages.length)).toEqual([2, 8]); // v4: + 3 example pairs
+    expect(fake.seen[1].temperature).toBe(0);
+  });
+
+  it('unknown version → 400 listing the known ones', async () => {
+    const res = await triage('hello', token, 'v99');
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ error: 'unknown_prompt_version', version: 'v99' });
+    expect(res.body.available).toContain('v1');
+  });
+
+  it('GET /triage/versions → readable with chat:read only', async () => {
+    const viewer = (await login(app, 'viewer', 'viewer123')).access_token;
+    const res = await request(app.getHttpServer())
+      .get('/triage/versions')
+      .auth(viewer, { type: 'bearer' });
+    expect(res.status).toBe(200);
+    expect(res.body[0]).toEqual({ version: 'v1', description: expect.any(String) });
+  });
+
+  it('logs prompt name, version and cached tokens, for the repair call too', async () => {
+    fake.cachedInputTokens = 30;
+    fake.script = ['not json', JSON.stringify(MOCK_TRIAGE)];
+    const res = await triage('log me please', token, 'v3');
+    fake.cachedInputTokens = undefined;
+    expect(res.body.cachedInputTokens).toBe(60); // both calls
+
     const prisma = testPrisma();
-    const email = 'log me please';
-    await triage(email);
-    const row = await prisma.llm_calls.findFirst({
+    const rows = await prisma.llm_calls.findMany({
       where: { kind: 'triage' },
       orderBy: { id: 'desc' },
+      take: 2,
     });
     await prisma.$disconnect();
-    expect(row?.status).toBe('ok');
-    expect(JSON.stringify(row?.request)).toContain(email);
+    for (const row of rows) {
+      expect(JSON.stringify(row.request)).toContain('log me please');
+      expect(row).toMatchObject({
+        status: 'ok',
+        prompt_name: 'triage',
+        prompt_version: 'v3',
+        cached_input_tokens: 30,
+      });
+    }
   });
 
   it('empty email → 400; no token → 401; chat:read only → 403', async () => {

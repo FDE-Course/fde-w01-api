@@ -60,6 +60,9 @@ export const envSchema = z
     HISTORY_MAX_MESSAGES: z.coerce.number().int().positive().default(20),
     CACHE_TTL_SEC: z.coerce.number().int().positive().default(3600),
     IDEMPOTENCY_TTL_SEC: z.coerce.number().int().positive().default(86400),
+
+    // Week 2 — which prompts/triage/<version>.md /triage serves by default.
+    TRIAGE_PROMPT_VERSION: z.string().default('v4'),
   })
   // superRefine = cross-field rules. "API key is required" depends on ANOTHER
   // field's value, which a per-field validator cannot express.
