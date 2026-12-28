@@ -23,6 +23,15 @@ export const MOCK_INVOICE = {
   total: 3894,
 };
 
+/** A fixed, VALID triage result: the mock's answer to every support email. */
+export const MOCK_TRIAGE = {
+  category: 'order_status',
+  priority: 'normal',
+  orderId: 'KK-12345',
+  language: 'en',
+  summary: 'Customer asks where their order is.',
+};
+
 /**
  * Offline provider: no network, no API key, deterministic output.
  *
@@ -68,7 +77,7 @@ export class MockProvider implements LlmProvider {
 
   // Same answer whatever the method: the mock has no API quirks to adapt to.
   async extract(params: ExtractParams): Promise<ExtractResult> {
-    const raw = JSON.stringify(MOCK_INVOICE);
+    const raw = JSON.stringify(params.schema.name === 'triage' ? MOCK_TRIAGE : MOCK_INVOICE);
     const inputTokens = params.messages.reduce((n, m) => n + m.content.split(/\s+/).length, 0);
     return { raw, usage: { inputTokens, outputTokens: Math.round(raw.length / 4) } }; // ~4 chars/token
   }

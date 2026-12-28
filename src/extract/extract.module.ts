@@ -8,6 +8,7 @@ import { ExtractService } from './extract.service';
   imports: [AuthModule],
   controllers: [ExtractController],
   providers: [ExtractService, ExtractCalls],
-  exports: [ExtractService], // the eval script calls the service directly
+  // ExtractService: the eval script calls it directly. ExtractCalls: reused by /triage.
+  exports: [ExtractService, ExtractCalls],
 })
 export class ExtractModule {}

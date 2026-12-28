@@ -3,12 +3,9 @@ import { LlmCache } from '../llm/llm-cache';
 import { LLM_PROVIDER, type ExtractMethod, type LlmProvider } from '../llm/llm-provider.interface';
 import { computeCostUsd } from '../llm/pricing';
 import { checkInvoiceRules } from './business-rules';
-import { EXTRACT_MAX_TOKENS, ExtractCalls } from './extract-calls';
-import { INVOICE_SCHEMA, type Invoice } from './invoice.schema';
-import { extractionMessages, repairMessages } from './prompts';
-import { parseInvoice } from './validate';
-
-type Usage = { inputTokens: number; outputTokens: number };
+import { EXTRACT_MAX_TOKENS, ExtractCalls, type Usage } from './extract-calls';
+import { INVOICE_SCHEMA, INVOICE_TARGET, type Invoice } from './invoice.schema';
+import { extractionMessages } from './prompts';
 
 export interface ExtractResponse {
   data: Invoice | null;
@@ -61,7 +58,7 @@ export class ExtractService {
     const hit = cacheKey ? await this.cache.get<ExtractResponse>(cacheKey) : undefined;
     if (hit) {
       const body = { ...hit, costUsd: 0, latencyMs: Date.now() - started };
-      await this.calls.log(opts.userId, messages, method, {
+      await this.calls.log(INVOICE_TARGET, opts.userId, messages, method, {
         response: { ...hit.data, cached: true },
         usage: hit.usage,
         costUsd: 0,
@@ -70,21 +67,13 @@ export class ExtractService {
       return { body, cached: true };
     }
 
-    const first = await this.calls.call(messages, method, opts.userId);
-    let check = parseInvoice(first.raw);
-    let usage = first.usage;
-    let repaired = false;
-
-    if (!check.ok) {
-      const second = await this.calls.call(
-        repairMessages(messages, first.raw, check.errors),
-        method,
-        opts.userId,
-      );
-      usage = addUsage(usage, second.usage);
-      check = parseInvoice(second.raw);
-      repaired = check.ok;
-    }
+    // Steps 1–3 live in ExtractCalls because /triage needs exactly the same ones.
+    const { check, usage, repaired } = await this.calls.callWithRepair(
+      INVOICE_TARGET,
+      messages,
+      method,
+      opts.userId,
+    );
 
     const body: ExtractResponse = {
       data: check.ok ? check.data : null,
@@ -100,8 +89,3 @@ export class ExtractService {
     return { body, cached: false };
   }
 }
-
-const addUsage = (a: Usage, b: Usage): Usage => ({
-  inputTokens: a.inputTokens + b.inputTokens,
-  outputTokens: a.outputTokens + b.outputTokens,
-});

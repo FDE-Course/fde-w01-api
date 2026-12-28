@@ -13,6 +13,7 @@ import { LlmModule } from './llm/llm.module';
 import { PitfallsController } from './pitfalls/pitfalls.controller';
 import { RateLimitModule } from './rate-limit/rate-limit.module';
 import { RedisModule } from './redis/redis.module';
+import { TriageModule } from './triage/triage.module';
 
 /**
  * The ROOT module — Nest builds the dependency graph starting here.
@@ -37,6 +38,7 @@ import { RedisModule } from './redis/redis.module';
     ChatModule,
     ConversationsModule,
     ExtractModule,
+    TriageModule,
     AdminModule,
   ],
   // The pitfalls demo endpoints burn CPU on purpose — never expose them in

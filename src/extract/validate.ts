@@ -1,13 +1,13 @@
-import { Invoice } from './invoice.schema';
+import type { z } from 'zod';
 
-export type Validation = { ok: true; data: Invoice } | { ok: false; errors: string[] };
+export type Validation<T> = { ok: true; data: T } | { ok: false; errors: string[] };
 
 /**
  * Step 1: is it JSON at all?  Step 2: does it match the Zod schema?
  * Models in json_mode sometimes wrap JSON in ```json fences; stripping them
  * is a tolerated, documented leniency — anything else must be real JSON.
  */
-export function parseInvoice(raw: string): Validation {
+export function parseStructured<T>(raw: string, schema: z.ZodType<T>): Validation<T> {
   const text = raw
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
@@ -18,7 +18,7 @@ export function parseInvoice(raw: string): Validation {
   } catch {
     return { ok: false, errors: ['output is not valid JSON'] };
   }
-  const result = Invoice.safeParse(json);
+  const result = schema.safeParse(json);
   if (result.success) return { ok: true, data: result.data };
   return {
     ok: false,

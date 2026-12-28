@@ -1,0 +1,36 @@
+meta {
+  name: 13 Triage a support email
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/triage
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{access_token}}
+}
+
+headers {
+  Idempotency-Key: triage-{{idempotency_key}}
+}
+
+body:json {
+  {
+    "email": "Hi, order KK-10482 was due today but the tracking link opens a blank page. Where is my parcel?\n\nAsha Krishnan"
+  }
+}
+
+docs {
+  Change the email AND `idempotency_key`, otherwise you get the first answer back
+  (`Idempotent-Replayed: true`). The key has a `triage-` prefix because idempotency
+  keys are per user, not per route: reusing request 10's key would replay the invoice.
+}
+
+assert {
+  res.status: eq 200
+  res.body.valid: isBoolean
+}

@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { toJsonSchema } from '../common/json-schema';
+import type { StructuredTarget } from './extract-calls';
 
 /**
  * The TARGET of extraction. One Zod schema, three jobs (same idea as Day 2 DTOs):
@@ -27,15 +29,15 @@ export const Invoice = z.object({
 });
 export type Invoice = z.infer<typeof Invoice>;
 
-/** Zod 4 → JSON Schema. `$schema` is dropped: some providers reject unknown keywords. */
-function toJsonSchema(): Record<string, unknown> {
-  const schema = z.toJSONSchema(Invoice) as Record<string, unknown>;
-  delete schema.$schema;
-  return schema;
-}
-
 export const INVOICE_SCHEMA = {
   name: 'invoice',
   description: 'Save the structured fields extracted from one invoice.',
-  jsonSchema: toJsonSchema(),
+  jsonSchema: toJsonSchema(Invoice),
+};
+
+/** What ExtractCalls needs to know to ask for, check and log an invoice. */
+export const INVOICE_TARGET: StructuredTarget<Invoice> = {
+  kind: 'extract',
+  schema: INVOICE_SCHEMA,
+  zod: Invoice,
 };

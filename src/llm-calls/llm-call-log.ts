@@ -3,7 +3,7 @@ import { newId } from '../common/ids';
 import { PrismaService } from '../db/prisma.service';
 import type { Prisma } from '../generated/prisma/client';
 
-export type LlmCallKind = 'chat' | 'stream' | 'extract';
+export type LlmCallKind = 'chat' | 'stream' | 'extract' | 'triage';
 export type LlmCallStatus = 'ok' | 'error' | 'aborted';
 
 export interface LlmCallEntry {

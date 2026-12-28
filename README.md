@@ -102,9 +102,10 @@ The factory in `src/llm/llm.module.ts` picks the adapter.
 | POST   | `/conversations/:id/chat/stream`  | `chat:write` | Day 2 SSE protocol; answer saved once at the end, `[stopped]` on disconnect                                                |
 | POST   | `/extract`                        | `chat:write` | `{ text, method: json_mode \| json_schema \| tool_call }` → `{ data, valid, repaired, errors, usage, costUsd, latencyMs }` |
 | GET    | `/admin/usage`                    | `admin`      | last 24 h per user and per model: calls, tokens, cost, p50/p95 latency                                                     |
+| POST   | `/triage`                         | `chat:write` | Week 2: `{ email }` → `{ data, valid, repaired, errors, model, usage, costUsd, latencyMs }`                                |
 
-`POST /chat`, `/chat/stream`, the conversation chat routes and `/extract` are rate limited.
-`POST /chat`, `POST /conversations/:id/chat` and `POST /extract` accept `Idempotency-Key`.
+`POST /chat`, `/chat/stream`, the conversation chat routes, `/extract` and `/triage` are rate limited.
+`POST /chat`, `POST /conversations/:id/chat`, `POST /extract` and `POST /triage` accept `Idempotency-Key`.
 
 New errors: `429 { error: "rate_limited" }` + `Retry-After` · `409 { error: "request_in_progress" }` ·
 `422 { error: "method_not_supported", method, provider }` · `503 { error: "dependency_unavailable" }`
@@ -146,7 +147,7 @@ erDiagram
         char26 id PK
         char26 user_id FK
         char26 conversation_id FK
-        text kind "chat | stream | extract"
+        text kind "chat | stream | extract | triage"
         text provider
         text model
         jsonb request
